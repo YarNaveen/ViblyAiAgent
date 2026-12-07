@@ -1,0 +1,110 @@
+import { env, PLANS } from "../config";
+import { llmAvailable, structured, type ChatTurn } from "../llm";
+
+/**
+ * The outreach agent: writes the first message to a business and answers their replies.
+ * Ground rules (also enforced in code where possible): it says it is an AI assistant, uses
+ * only facts we actually found, never invents results, discounts or guarantees, and hands
+ * anything unusual to a human.
+ */
+
+export type LeadFacts = {
+  name: string; category: string; area: string; rating: number | null; reviews: number | null; website: string; gaps: string[];
+};
+export type Draft = { subject: string; body: string; sample_headline: string; sample_tagline: string };
+export type ReplyDecision = {
+  intent: "interested" | "question" | "not_interested" | "unsubscribe" | "unclear" | "auto_reply";
+  needs_human: boolean; reason: string; reply: string;
+};
+
+const SERVICES = `What we offer (${env.outreachCompany}):
+- AI-made promotional posters and short videos for Instagram, Facebook and WhatsApp, in the business's own branding and language.
+- A one-page business website (menu/products, photos, map, WhatsApp and call buttons).
+- Captions, a monthly content calendar and social media scheduling.
+Every piece is approved by the business owner before it is published.
+Plans: ${PLANS.map((p) => `${p.name} ₹${p.priceInr} ${p.period} (${p.features.join(", ")})`).join("; ")}; fully managed marketing: custom quote.
+New customers can start small with one campaign.`;
+
+const RULES = `Rules you must follow:
+- You are "Mitra", an AI assistant for ${env.outreachCompany}. Never pretend to be a human. A person on the team reads every conversation.
+- Use only the facts given. Never invent reviews, numbers, results, awards, past clients, discounts or deadlines. No guarantees of sales or followers.
+- Be warm, brief and respectful. Indian small-business owners are busy: short sentences, plain English, no jargon, no pressure tactics, no false urgency.
+- Never ask for passwords, OTPs, bank or card details.
+- Do not add a signature, footer or unsubscribe text: the system adds those.`;
+
+export async function draftOutreach(f: LeadFacts): Promise<Draft> {
+  if (!llmAvailable()) return demoDraft(f);
+  const { data } = await structured<Draft>({
+    system: `You write the first outreach email from ${env.outreachCompany} to a local business in India.\n${SERVICES}\n${RULES}
+The email must:
+- Be under 110 words, addressed to the team at the business by its name.
+- Mention one or two specific gaps from the facts (for example no website) and how we help, politely.
+- Say we made free sample posters for them and they can also watch short demo videos of our work, and include the exact placeholder {{SAMPLE_LINK}} once, on its own line.
+- End with a simple yes/no question (for example "Shall I set this up for you?").
+Also write sample_headline (max 5 words) and sample_tagline (max 8 words) for the sample poster: generic and true for any business of this kind. No prices, offers, discounts or claims.`,
+    messages: [{ role: "user", content: JSON.stringify(f) }],
+    schema: {
+      type: "object", additionalProperties: false, required: ["subject", "body", "sample_headline", "sample_tagline"],
+      properties: { subject: { type: "string" }, body: { type: "string" }, sample_headline: { type: "string" }, sample_tagline: { type: "string" } },
+    },
+    effort: "low", maxTokens: 4000,
+  });
+  if (!data.body.includes("{{SAMPLE_LINK}}")) data.body += "\n\nYour free sample: {{SAMPLE_LINK}}";
+  return data;
+}
+
+function demoDraft(f: LeadFacts): Draft {
+  const gap = f.gaps.find((g) => /website/i.test(g)) ? "we noticed you don't have a website yet" : f.gaps[0] ? `we noticed: ${f.gaps[0].toLowerCase()}` : "we'd love to help more people find you";
+  return {
+    subject: `A free poster for ${f.name.replace(/ \(sample\)$/, "")}`,
+    body: `Hello ${f.name.replace(/ \(sample\)$/, "")} team,\n\nI'm Mitra, an AI assistant at ${env.outreachCompany}. We help local ${f.category.toLowerCase() || "businesses"} in ${f.area} get more customers with ready-to-post posters, short videos and a simple website. ${gap[0].toUpperCase() + gap.slice(1)}.\n\nWe made free sample posters for you, and you can watch short demo videos of our work here:\n{{SAMPLE_LINK}}\n\nYou approve everything before it goes live. Shall I set this up for you?`,
+    sample_headline: "Now Serving Your Area",
+    sample_tagline: `Visit us in ${f.area}`.slice(0, 60),
+  };
+}
+
+export async function decideReply(f: LeadFacts, thread: { direction: "out" | "in"; body: string }[], joinLink: string): Promise<ReplyDecision> {
+  const last = thread[thread.length - 1]?.body || "";
+  if (!llmAvailable()) return demoDecide(last, joinLink);
+  const turns: ChatTurn[] = [];
+  for (const m of thread) {
+    const role = m.direction === "out" ? "assistant" : "user";
+    if (turns.length && turns[turns.length - 1].role === role) turns[turns.length - 1].content += "\n\n" + m.body;
+    else turns.push({ role, content: m.body });
+  }
+  if (turns[0]?.role === "assistant") turns.unshift({ role: "user", content: "(The conversation starts with our outreach email below.)" });
+  const { data } = await structured<ReplyDecision>({
+    system: `You reply to emails from a local business we contacted. Business facts: ${JSON.stringify(f)}\n${SERVICES}\n${RULES}
+Decide the intent of their latest message:
+- interested: they want to go ahead or try it. Reply thanking them and give this link where they share their business details, products and photos: ${joinLink}
+- question: answer it using only the information above, then ask if they would like to start.
+- not_interested: no reply needed (leave reply empty).
+- unsubscribe: they ask not to be contacted. Leave reply empty.
+- auto_reply: out-of-office or automatic message. Leave reply empty.
+- unclear: you cannot tell, or they ask something you have no information for.
+Set needs_human true for: unclear messages, complaints or anger, custom pricing or discount requests, legal questions, anything about payment problems, or any message not in English/Telugu/Hindi you cannot handle well.
+Replies: under 90 words, same language as their message.`,
+    messages: turns,
+    schema: {
+      type: "object", additionalProperties: false, required: ["intent", "needs_human", "reason", "reply"],
+      properties: {
+        intent: { type: "string", enum: ["interested", "question", "not_interested", "unsubscribe", "unclear", "auto_reply"] },
+        needs_human: { type: "boolean" }, reason: { type: "string" }, reply: { type: "string" },
+      },
+    },
+    effort: "medium", maxTokens: 4000,
+  });
+  return data;
+}
+
+function demoDecide(text: string, joinLink: string): ReplyDecision {
+  const t = text.toLowerCase();
+  if (/unsubscribe|stop|don't (email|contact)|do not (email|contact)|remove me/.test(t)) return { intent: "unsubscribe", needs_human: false, reason: "Asked to stop", reply: "" };
+  if (/out of office|auto.?reply|away until/.test(t)) return { intent: "auto_reply", needs_human: false, reason: "Automatic reply", reply: "" };
+  if (/not interested|no thanks|no thank you|not now/.test(t)) return { intent: "not_interested", needs_human: false, reason: "Declined", reply: "" };
+  if (/\b(yes|interested|ok|okay|sure|go ahead|start|haan|avunu)\b/.test(t))
+    return { intent: "interested", needs_human: false, reason: "Said yes", reply: `Wonderful, thank you! Please share your business details and products here, and our team will prepare your first posters and video for your approval:\n${joinLink}` };
+  if (/price|cost|how much|charges|rate/.test(t))
+    return { intent: "question", needs_human: false, reason: "Asked about price", reply: `Our plans start at ₹${PLANS[0].priceInr} per campaign (${PLANS[0].features.join(", ")}). Monthly plans start at ₹${PLANS[1].priceInr}. Would you like to start?` };
+  return { intent: "unclear", needs_human: true, reason: "Could not understand the message", reply: "" };
+}

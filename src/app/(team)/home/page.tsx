@@ -1,0 +1,164 @@
+"use client";
+import Link from "next/link";
+import { useCallback, useState } from "react";
+import { AlertTriangle, Check, ChevronDown, ChevronRight, MessageCircle, Power, Radar, RotateCcw, Send, Sparkles, Square, Target, UserCheck } from "lucide-react";
+import { api, useApi } from "@/lib/client";
+import { AssistantChat, Orb, Typewriter, awakeStore, useVoice, type Card, type OrbState } from "@/components/assistant";
+import { Button, cx } from "@/components/ui";
+
+type Briefing = {
+  assistant: string; hello: string; intro: string; overview: string; systemsLine: string; todo: string; speak: string;
+  stats: { label: string; value: number; sub: string }[];
+  pipeline: { label: string; value: number }[];
+  priorities: Card[];
+  systems: { key: string; label: string; ok: boolean; on: string; off: string }[];
+  jobs: { id: string; name: string; status: string; added: number; found: number }[];
+  suggestions: string[];
+};
+
+const BOOT = ["Initialising Vibly core", "Connecting to business discovery", "Loading research engine", "Checking outreach pipeline", "Reading today's activity", "All systems ready"];
+const STAT_ICONS = [Radar, Target, Send, MessageCircle, Sparkles, UserCheck];
+const STAT_TONES = ["from-sky-50 text-sky-700", "from-emerald-50 text-emerald-700", "from-violet-50 text-violet-700", "from-amber-50 text-amber-700", "from-rose-50 text-rose-700", "from-teal-50 text-teal-700"];
+const STEPS: [string, string, string][] = [
+  ["Discover", "I search local businesses by area and category. Nothing is sent: they land in Vendors for you to review.", "/discovery"],
+  ["Research", "I read each business's public listing and website and write an opportunity report, marking verified vs assumed.", "/leads"],
+  ["Write", "I write a short, honest first message with free sample posters and your demo videos.", "/leads"],
+  ["Wait for you", "Nothing is sent until you approve. First emails are capped per day and include an unsubscribe link.", "/leads?status=drafted"],
+  ["Answer replies", "I answer with your real prices, send the details form, stop when asked and flag anything unclear.", "/leads?status=attention"],
+  ["Collect details", "Vendors share products, prices, offers and contacts. You see them on the vendor and can download them.", "/leads?status=onboarded"],
+];
+
+/** Assistant: a chat-first console with Vibly, plus a compact briefing panel. */
+export default function HomePage() {
+  const hour = new Date().getHours();
+  const b = useApi<Briefing>(`/api/assistant/briefing?hour=${hour}`);
+  const awake = awakeStore.use();
+  const [booting, setBooting] = useState(false);
+  const [bootStep, setBootStep] = useState(0);
+  const [orb, setOrb] = useState<OrbState>("idle");
+  const [replay, setReplay] = useState(0);
+  const [faq, setFaq] = useState<number | null>(null);
+  const voice = useVoice();
+  const face: OrbState = voice.state !== "idle" ? voice.state : booting ? "working" : !awake ? "sleeping" : orb;
+
+  const wake = useCallback(() => {
+    setBooting(true);
+    let i = 0;
+    const t = setInterval(() => {
+      i++;
+      setBootStep(i);
+      if (i >= BOOT.length) {
+        clearInterval(t);
+        setTimeout(() => {
+          awakeStore.set(true);
+          setBooting(false);
+          if (b.data) voice.speak(b.data.speak);
+        }, 350);
+      }
+    }, 320);
+  }, [b.data, voice]);
+
+  const briefAgain = async () => {
+    const fresh = await api<Briefing>(`/api/assistant/briefing?hour=${new Date().getHours()}`);
+    b.setData(fresh);
+    setReplay((r) => r + 1);
+    voice.speak(fresh.speak);
+  };
+  const d = b.data;
+
+  return (
+    <div className="grid gap-4 lg:h-[calc(100vh-32px)] lg:grid-cols-[minmax(0,1fr)_360px]">
+      {/* Console */}
+      <section className="page-in relative flex min-h-[560px] flex-col overflow-hidden rounded-[10px] border border-line bg-white shadow-sm">
+        <div className="flex items-center gap-4 border-b border-line bg-gradient-to-r from-slate-50 to-white px-5 py-3">
+          <Orb state={face} size={64} />
+          <div className="min-w-0 flex-1">
+            <p className="flex items-center gap-2 text-[17px] font-semibold">Vibly<span className={cx("rounded-[10px] px-2 py-0.5 text-[10.5px] font-medium", awake ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-muted")}>{awake ? "online" : booting ? "starting" : "asleep"}</span></p>
+            <p className="truncate text-[12.5px] text-muted">{awake && d ? <Typewriter key={`h${replay}`} text={d.hello} speed={35} /> : "Your AI outreach agent. Type or speak."}</p>
+          </div>
+          {awake && <Button size="sm" variant="secondary" icon={<RotateCcw className="size-3.5" />} onClick={() => void briefAgain()}>Brief me</Button>}
+          {voice.state === "speaking" && <Button size="sm" variant="ghost" icon={<Square className="size-3.5" />} onClick={voice.stop}>Stop</Button>}
+        </div>
+
+        {awake && d ? (
+          <AssistantChat key={replay} className="min-h-0 flex-1 px-5 pb-4 pt-3" onState={setOrb} suggestions={d.suggestions}
+            initial={[{ role: "assistant", text: `${d.overview} ${d.todo} Ask me for a status report, tell me to find businesses, or ask how anything works.` }]} />
+        ) : (
+          <div className="grid flex-1 place-items-center bg-[radial-gradient(60%_60%_at_50%_40%,#eef4ff_0%,#ffffff_70%)] p-8 text-center">
+            <div className="flex flex-col items-center">
+              <Orb state={face} size={190} />
+              <p className="mt-6 text-[20px] font-semibold">{booting ? "Waking up…" : "Vibly is asleep"}</p>
+              <p className="mt-1 max-w-sm text-[13.5px] text-muted">Wake Vibly for a spoken briefing on today&apos;s outreach. Turn your sound on.</p>
+              {booting ? (
+                <div className="mt-5 w-72 space-y-1 text-left font-mono text-[11.5px]">
+                  {BOOT.slice(0, bootStep).map((l, i) => (
+                    <p key={l} className={cx("flex items-center gap-2", i === BOOT.length - 1 ? "text-emerald-600" : "text-slate-500")}><span className="text-blue-500">▸</span>{l}<span className="ml-auto text-emerald-600">OK</span></p>
+                  ))}
+                </div>
+              ) : <Button variant="dark" size="lg" className="mt-6" disabled={!d} icon={<Power className="size-4" />} onClick={wake}>{d ? "Wake Vibly" : "Connecting…"}</Button>}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Briefing panel */}
+      <aside className="page-in flex min-h-0 flex-col gap-3 overflow-y-auto pr-0.5">
+        <div className="rounded-[10px] border border-line bg-white p-4 shadow-sm">
+          <p className="text-[13px] font-semibold">Today</p>
+          <p className="mt-1 text-[12.5px] leading-relaxed text-muted">{d ? `${d.overview} ${d.todo}` : "Loading…"}</p>
+          <div className="mt-3 grid grid-cols-3 gap-2">
+            {(d?.stats || []).map((s, i) => {
+              const Icon = STAT_ICONS[i % STAT_ICONS.length]!;
+              return (
+                <div key={s.label} className={cx("rounded-[10px] bg-gradient-to-br to-white p-2.5 ring-1 ring-line/70", STAT_TONES[i % STAT_TONES.length])} title={s.sub}>
+                  <Icon className="size-3.5" />
+                  <p className="mt-1 text-[18px] font-semibold leading-none text-ink tabular-nums">{s.value}</p>
+                  <p className="mt-1 truncate text-[10.5px] text-muted">{s.label}</p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {d && d.priorities.length > 0 && (
+          <div className="rounded-[10px] border border-line bg-white p-4 shadow-sm">
+            <p className="mb-2 text-[13px] font-semibold">Needs your attention</p>
+            <div className="space-y-1">
+              {d.priorities.map((p, i) => (
+                <Link key={i} href={p.href || "#"} className="flex items-center gap-2.5 rounded-[10px] px-2 py-2 transition hover:bg-slate-50">
+                  <span className={cx("size-2 shrink-0 rounded-full", p.tone === "warn" ? "bg-amber-400" : p.tone === "ok" ? "bg-emerald-500" : "bg-blue-500")} />
+                  <span className="min-w-0 flex-1"><span className="block truncate text-[12.5px] font-medium">{p.title}</span><span className="block truncate text-[11px] text-muted">{p.lines[0]}</span></span>
+                  <ChevronRight className="size-4 shrink-0 text-muted" />
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="rounded-[10px] border border-line bg-white p-4 shadow-sm">
+          <p className="mb-2 text-[13px] font-semibold">Systems</p>
+          <ul className="space-y-1.5">
+            {(d?.systems || []).map((s) => (
+              <li key={s.key} className="flex items-center gap-2 text-[12.5px]">
+                {s.ok ? <Check className="size-3.5 text-emerald-600" /> : <AlertTriangle className="size-3.5 text-amber-500" />}
+                <span>{s.label}</span><span className="ml-auto truncate text-[11px] text-muted">{s.ok ? s.on : s.off}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="rounded-[10px] border border-line bg-white p-2 shadow-sm">
+          <p className="px-2 pb-1 pt-2 text-[13px] font-semibold">How I work</p>
+          {STEPS.map(([title, text, href], i) => (
+            <div key={title}>
+              <button onClick={() => setFaq(faq === i ? null : i)} className="flex w-full items-center gap-2 rounded-[10px] px-2 py-1.5 text-left text-[12.5px] hover:bg-slate-50">
+                <span className="text-[11px] text-muted">0{i + 1}</span>{title}<ChevronDown className={cx("ml-auto size-3.5 text-muted transition", faq === i && "rotate-180")} />
+              </button>
+              {faq === i && <p className="px-2 pb-2 pl-7 text-[12px] leading-relaxed text-muted">{text} <Link href={href} className="font-medium text-blue-700 hover:underline">Open</Link></p>}
+            </div>
+          ))}
+        </div>
+      </aside>
+    </div>
+  );
+}

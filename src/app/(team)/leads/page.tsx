@@ -1,0 +1,534 @@
+"use client";
+import { Fragment, Suspense, useEffect, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import {
+  AlertTriangle, Check, ChevronDown, FileSearch, Plus, Radar, ExternalLink, Globe, Mail, MapPin, MessageCircle, Phone, Search, Send, Sparkles, Star, Target, Trash2, UserCheck, X,
+} from "lucide-react";
+import { api, timeAgo, useApi } from "@/lib/client";
+import { RobotHead } from "robot-heads";
+import { Badge, Button, Chip, Input, Modal, PageHeader, Popover, Select, Textarea, cx, useToast } from "@/components/ui";
+
+type Draft = { id: string; subject: string; body: string; channel: "email" | "manual"; needs_human: number } | null;
+type LeadRow = {
+  id: string; name: string; category: string; area: string; address: string; phone: string; email: string; website: string; maps_url: string;
+  rating: number | null; reviews: number | null; gaps: string[]; score: number; status: string; demo: number; notes: string; token: string;
+  last_contact_at: string | null; updated_at: string; research_status: string; source: string; job_id: string | null; description: string; draft: Draft; last: { direction: string; body: string; created_at: string } | null;
+};
+type Data = {
+  leads: LeadRow[]; counts: Record<string, number>;
+  config: { places: boolean; email: boolean; llm: boolean; inbound: boolean; publicUrl: string; company: string; from: string; address: string };
+  sending: { sentToday: number; limit: number; waiting: number };
+};
+type Msg = { id: string; direction: "out" | "in"; channel: string; subject: string; body: string; status: string; intent: string | null; needs_human: number; author: string; external_id: string | null; error: string | null; created_at: string };
+type Status = "verified" | "assumption";
+type Report = {
+  overview: string; category: string; products_services: string[];
+  marketing_presence: { channel: string; observation: string; status: Status; source: string }[];
+  gaps: { gap: string; why: string; status: Status; source: string }[];
+  recommended_services: { service: string; reason: string }[];
+  campaign_idea: { title: string; description: string; occasion: string };
+  first_sample: { type: string; concept: string; headline: string };
+  score: number; confidence: string; confidence_reason: string;
+  facts: { statement: string; status: Status; source: string }[];
+};
+type Research = { id: string; status: string; engine: string; error: string | null; created_at: string; finished_at: string | null; report: Report | null; sources: { label: string; url: string; kind: string; fetchedAt: string | null }[] } | null;
+type Detail = { research: Research; lead: LeadRow; messages: Msg[]; details: (Record<string, unknown> & { products?: { name: string; price: string; description: string }[] }) | null; links: { sample: string; join: string } };
+
+const TABS: { id: string; label: string }[] = [
+  { id: "", label: "All" }, { id: "attention", label: "Needs you" }, { id: "new", label: "New" }, { id: "drafted", label: "Drafted" }, { id: "contacted", label: "Contacted" },
+  { id: "replied", label: "Replied" }, { id: "interested", label: "Interested" }, { id: "onboarded", label: "Details received" }, { id: "not_interested", label: "Not interested" }, { id: "unsubscribed", label: "Unsubscribed" },
+];
+const STATUS_TONE: Record<string, "gray" | "blue" | "violet" | "amber" | "green" | "red" | "pink"> = {
+  new: "gray", drafted: "violet", contacted: "blue", replied: "amber", interested: "pink", onboarded: "green", not_interested: "gray", unsubscribed: "red",
+};
+const SUGGESTIONS = ["Restaurants", "Jewellery shops", "Beauty salons", "Gyms", "Boutiques", "Hotels", "Bakeries", "Dental clinics"];
+
+const initials = (s: string) => s.replace(/\(.*?\)/g, "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
+/** True on screens wide enough for the side-by-side list and details. */
+function useWide() {
+  return useSyncExternalStore(
+    (cb) => { const m = window.matchMedia("(min-width: 1024px)"); m.addEventListener("change", cb); return () => m.removeEventListener("change", cb); },
+    () => window.matchMedia("(min-width: 1024px)").matches,
+    () => true,
+  );
+}
+
+export default function LeadsPage() {
+  return <Suspense fallback={null}><Leads /></Suspense>;
+}
+
+
+function Leads() {
+  const toast = useToast();
+  const params = useSearchParams();
+  const job = params.get("job") || "";
+  const urlTab = params.get("status") || "";
+  const [picked, setPicked] = useState({ url: urlTab, tab: urlTab });
+  const tab = picked.url === urlTab ? picked.tab : urlTab;
+  const setTab = (t: string) => setPicked({ url: urlTab, tab: t });
+  const [q, setQ] = useState(params.get("q") || "");
+  const d = useApi<Data>(`/api/leads?status=${tab}&q=${encodeURIComponent(q)}${job ? `&job=${job}` : ""}`);
+  const [find, setFind] = useState({ query: "", location: "", limit: "20" });
+  const [busy, setBusy] = useState<string | null>(null);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [open, setOpen] = useState<string | null>(null);
+  const [finding, setFinding] = useState(false);
+  const wide = useWide();
+
+  const leads = d.data?.leads || [];
+  const chosen = leads.filter((l) => sel.has(l.id));
+  const canDraft = chosen.filter((l) => ["new", "drafted"].includes(l.status));
+  const canSend = chosen.filter((l) => l.draft && l.draft.channel === "email" && !l.draft.needs_human);
+  const canResearch = chosen.filter((l) => !["queued", "running"].includes(l.research_status));
+  const researching = leads.some((l) => ["queued", "running"].includes(l.research_status));
+  const { reload } = d;
+  useEffect(() => {
+    if (!researching) return;
+    const t = setInterval(() => void reload(), 3000);
+    return () => clearInterval(t);
+  }, [researching, reload]);
+  const research = async () => {
+    setBusy("research");
+    try {
+      const r = await api<{ queued: number }>("/api/research", { body: { ids: canResearch.map((l) => l.id) } });
+      toast(`Researching ${r.queued} businesses. Reports appear as each finishes.`, "ok");
+      setSel(new Set());
+      void d.reload();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Couldn't start research", "error");
+    } finally {
+      setBusy(null);
+    }
+  };
+  const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+
+  const search = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy("search");
+    try {
+      const r = await api<{ found: number; added: number; skipped: number; demo: boolean }>("/api/leads/search", { body: { ...find, limit: Number(find.limit) } });
+      toast(`${r.added} new businesses added${r.skipped ? `, ${r.skipped} already in your list` : ""}${r.demo ? " (sample data: add a Google Places key for real businesses)" : ""}`, "ok");
+      setTab("new");
+      void d.reload();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Search failed", "error");
+    } finally {
+      setBusy(null);
+    }
+  };
+  const draft = async () => {
+    setBusy("draft");
+    try {
+      const r = await api<{ drafted: number; errors: string[] }>("/api/leads/draft", { body: { ids: canDraft.map((l) => l.id) } });
+      toast(`${r.drafted} messages written. Review them, then approve.${r.errors.length ? ` ${r.errors.length} failed.` : ""}`, r.errors.length ? "error" : "ok");
+      setTab("drafted");
+      void d.reload();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Couldn't write messages", "error");
+    } finally {
+      setBusy(null);
+    }
+  };
+  const approve = async (ids: string[]) => {
+    setBusy("send");
+    try {
+      const r = await api<{ sent: number; failed: number; waiting: number }>("/api/leads/approve", { body: { messageIds: ids } });
+      toast(`${r.sent} sent${d.data?.config.email ? "" : " (simulated: no email service set up)"}${r.waiting ? `, ${r.waiting} waiting for tomorrow's limit` : ""}${r.failed ? `, ${r.failed} failed` : ""}`, r.failed ? "error" : "ok");
+      setSel(new Set());
+      void d.reload();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Couldn't send", "error");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const cfg = d.data?.config;
+  const counts = d.data?.counts || {};
+  const current = open ?? (wide ? leads[0]?.id ?? null : null);
+  const setupIssues = cfg ? [cfg.places, cfg.email, cfg.llm, cfg.inbound].filter((x) => !x).length : 0;
+  return (
+    <div className="flex flex-col gap-3 lg:h-[calc(100vh-32px)]">
+      <PageHeader title="Vendors" subtitle="Review, research and message businesses. Nothing is sent until you approve." icon={<Target className="size-5" />}
+        actions={<>
+          <Chip label="Needs you" value={counts.attention ?? 0} dot="bg-rose-400" />
+          <Chip label="Drafted" value={counts.drafted ?? 0} dot="bg-violet-400" />
+          <Chip label="Replied" value={(counts.replied ?? 0) + (counts.interested ?? 0)} dot="bg-amber-400" />
+          <Chip label="Details in" value={counts.onboarded ?? 0} dot="bg-emerald-400" />
+          {cfg && (
+            <Popover width={380} trigger={() => (
+              <button className={cx("flex h-9 items-center gap-1.5 rounded-[10px] border px-3 text-[12.5px] font-medium", setupIssues ? "border-amber-200 bg-amber-50 text-amber-800" : "border-emerald-200 bg-emerald-50 text-emerald-800")}>
+                {setupIssues ? <AlertTriangle className="size-3.5" /> : <Check className="size-3.5" />}{setupIssues ? "Demo mode" : "Live"}<ChevronDown className="size-3.5" />
+              </button>
+            )}>
+              <p className="mb-2 text-[13px] font-medium">Setup</p>
+              <div className="flex flex-col gap-1.5 text-[13px]">
+                <Pill ok={cfg.places} on="Google Places connected" off="Sample businesses (add GOOGLE_PLACES_API_KEY)" />
+                <Pill ok={cfg.email} on={`Sending as ${cfg.from}`} off="Emails simulated (add RESEND_API_KEY + OUTREACH_FROM)" />
+                <Pill ok={cfg.llm} on="Claude writes messages" off="Template messages (add ANTHROPIC_API_KEY)" />
+                <Pill ok={cfg.inbound} on="Replies arrive automatically" off="Log replies by hand (set INBOUND_EMAIL_SECRET)" />
+                {cfg.email && !cfg.address && <Pill ok={false} on="" off="Add OUTREACH_ADDRESS (your business address in emails)" />}
+              </div>
+              <p className="mt-3 text-[12px] text-muted">Sent today {d.data?.sending.sentToday}/{d.data?.sending.limit}{d.data?.sending.waiting ? ` · ${d.data.sending.waiting} queued` : ""}</p>
+            </Popover>
+          )}
+          <Popover width={380} open={finding} onOpenChange={setFinding} trigger={() => <Button variant="dark" icon={<Plus className="size-4" />}>Find businesses</Button>}>
+            <form onSubmit={(e) => void search(e).then(() => setFinding(false))} className="space-y-2.5">
+              <p className="text-[13px] font-medium">Find new businesses</p>
+              <Input required placeholder="Type of business, e.g. Restaurants" value={find.query} onChange={(e) => setFind({ ...find, query: e.target.value })} />
+              <Input required placeholder="Area, e.g. Kukatpally, Hyderabad" value={find.location} onChange={(e) => setFind({ ...find, location: e.target.value })} />
+              <div className="flex flex-wrap gap-1">{SUGGESTIONS.map((x) => <button type="button" key={x} onClick={() => setFind({ ...find, query: x })} className={cx("rounded-[10px] border px-2.5 py-0.5 text-[11.5px] transition", find.query === x ? "border-blue-600 bg-blue-600 text-white" : "border-line text-muted hover:text-ink")}>{x}</button>)}</div>
+              <div className="flex gap-2">
+                <Select value={find.limit} onChange={(e) => setFind({ ...find, limit: e.target.value })}>{["10", "20", "40", "60"].map((n) => <option key={n} value={n}>{n} results</option>)}</Select>
+                <Button type="submit" variant="dark" className="shrink-0" loading={busy === "search"} icon={<Search className="size-4" />}>Search</Button>
+              </div>
+              <p className="text-[11.5px] text-muted">For bigger searches across many categories, use <Link href="/discovery" className="text-blue-700 hover:underline">Discovery</Link>.</p>
+            </form>
+          </Popover>
+        </>} />
+
+      {/* Toolbar: status tabs + search in one row */}
+      <div className="page-in flex flex-wrap items-center gap-2 rounded-[10px] border border-line bg-white p-1.5 shadow-sm">
+        <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
+          {TABS.map((t) => (
+            <button key={t.id} onClick={() => { setTab(t.id); setSel(new Set()); setOpen(null); }} className={cx("flex shrink-0 items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[12.5px] transition", tab === t.id ? "bg-[#0f1b2d] text-white" : "text-ink/65 hover:bg-slate-100 hover:text-ink", t.id === "attention" && (counts.attention || 0) > 0 && tab !== t.id && "text-rose-600")}>
+              {t.label}<span className={cx("text-[11px] tabular-nums", tab === t.id ? "text-white/60" : "opacity-60")}>{counts[t.id || "all"] ?? 0}</span>
+            </button>
+          ))}
+        </div>
+        {job && <Link href="/leads" className="flex shrink-0 items-center gap-1 rounded-[10px] bg-blue-50 px-3 py-1.5 text-[12px] text-blue-700"><Radar className="size-3.5" />One discovery job<X className="size-3.5" /></Link>}
+        <div className="flex h-9 w-full items-center gap-2 rounded-[10px] bg-slate-100/80 px-3 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-200 sm:w-60">
+          <Search className="size-4 text-muted" />
+          <input className="min-w-0 flex-1 bg-transparent text-[13px] outline-none" placeholder="Search vendors" value={q} onChange={(e) => setQ(e.target.value)} />
+          {q && <button onClick={() => setQ("")} aria-label="Clear search"><X className="size-3.5 text-muted" /></button>}
+        </div>
+      </div>
+
+      {/* List | details */}
+      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(340px,0.8fr)_minmax(0,1.3fr)]">
+        <div className="page-in flex min-h-[360px] flex-col overflow-hidden rounded-[10px] border border-line bg-white shadow-sm">
+          <div className="flex items-center gap-2 border-b border-line px-4 py-2 text-[12px] text-muted">
+            <input type="checkbox" className="size-4 accent-[#2563eb]" checked={leads.length > 0 && chosen.length === leads.length} onChange={(e) => setSel(e.target.checked ? new Set(leads.map((l) => l.id)) : new Set())} aria-label="Select all" />
+            {chosen.length === 0 ? <span>{leads.length} vendors</span> : (
+              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                <b className="font-semibold text-ink">{chosen.length} selected</b>
+                {canResearch.length > 0 && <Button size="sm" variant="secondary" className="h-7" loading={busy === "research"} icon={<FileSearch className="size-3.5" />} onClick={() => void research()}>Research</Button>}
+                {canDraft.length > 0 && <Button size="sm" variant="secondary" className="h-7" loading={busy === "draft"} icon={<Sparkles className="size-3.5" />} onClick={() => void draft()}>Write</Button>}
+                {canSend.length > 0 && <Button size="sm" className="h-7" loading={busy === "send"} icon={<Send className="size-3.5" />} onClick={() => void approve(canSend.map((l) => l.draft!.id))}>Send {canSend.length}</Button>}
+                <button onClick={() => setSel(new Set())} className="ml-auto grid size-7 place-items-center rounded-full hover:bg-slate-100" aria-label="Clear selection"><X className="size-3.5" /></button>
+              </span>
+            )}
+            {chosen.length === 0 && <span className="ml-auto">Fit</span>}
+          </div>
+          <div className="flex-1 overflow-y-auto">
+            {leads.length === 0 && <div className="px-6 py-16 text-center text-[13px] text-muted">{d.loading ? "Loading…" : tab || q ? "Nothing here." : "Press “Find businesses” to add your first vendors."}</div>}
+            {leads.map((l) => {
+              const on = current === l.id;
+              return (
+                <div key={l.id} className={cx("flex items-center gap-3 border-b border-line/60 py-2.5 pl-4 pr-3 transition", on ? "bg-blue-50/70 shadow-[inset_3px_0_0_#2563eb]" : "hover:bg-slate-50")}>
+                  <input type="checkbox" className="size-4 shrink-0 accent-[#2563eb]" checked={sel.has(l.id)} onChange={() => toggle(l.id)} aria-label={`Select ${l.name}`} />
+                  <button onClick={() => setOpen(l.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                    <span className={cx("grid size-9 shrink-0 place-items-center rounded-[10px] text-[11.5px] font-semibold", on ? "bg-gradient-to-br from-sky-400 to-blue-600 text-white" : "bg-slate-100 text-ink/70")}>{initials(l.name)}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1.5">
+                        <span className="truncate text-[13.5px] font-medium">{l.name}</span>
+                        {l.draft?.needs_human ? <AlertTriangle className="size-3.5 shrink-0 text-amber-500" /> : null}
+                        {l.research_status === "done" && <FileSearch className="size-3.5 shrink-0 text-emerald-500" />}
+                      </span>
+                      <span className="block truncate text-[11.5px] text-muted">{l.category} · {l.area}{l.email ? "" : " · no email"}</span>
+                    </span>
+                    <Badge tone={STATUS_TONE[l.status] || "gray"} className="shrink-0">{l.status === "onboarded" ? "details in" : l.status.replace(/_/g, " ")}</Badge>
+                    <span className="w-8 shrink-0 text-right text-[12.5px] font-semibold tabular-nums" style={{ color: l.score >= 70 ? "#059669" : l.score >= 40 ? "#d97706" : "#94a3b8" }}>{l.score}</span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="page-in hidden min-h-0 overflow-y-auto rounded-[10px] border border-line bg-white p-5 shadow-sm lg:block">
+          {current ? <LeadDrawer key={current} inline id={current} onClose={() => setOpen(null)} onChanged={() => void d.reload()} emailOn={Boolean(cfg?.email)} /> : (
+            <div className="grid h-full place-items-center text-center">
+              <div><RobotHead state="sleeping" size={90} /><p className="mt-3 font-medium">Pick a vendor</p><p className="text-[13px] text-muted">Their details, research and messages show here.</p></div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {!wide && open && <LeadDrawer id={open} onClose={() => setOpen(null)} onChanged={() => void d.reload()} emailOn={Boolean(cfg?.email)} />}
+    </div>
+  );
+}
+
+function Pill({ ok, on, off }: { ok: boolean; on: string; off: string }) {
+  return <span className={cx("flex items-center gap-1.5 rounded-[10px] border px-3 py-1.5 text-[12px]", ok ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-amber-200 bg-amber-50 text-amber-800")}>{ok ? <Check className="size-3.5" /> : <AlertTriangle className="size-3.5" />}{ok ? on : off}</span>;
+}
+
+function LeadDrawer({ id, onClose, onChanged, emailOn, inline }: { id: string; onClose: () => void; onChanged: () => void; emailOn: boolean; inline?: boolean }) {
+  const toast = useToast();
+  const d = useApi<Detail>(`/api/leads/${id}`);
+  const rs = d.data?.research?.status;
+  const { reload } = d;
+  useEffect(() => {
+    if (rs !== "queued" && rs !== "running") return;
+    const t = setInterval(() => void reload(), 3000);
+    return () => clearInterval(t);
+  }, [rs, reload]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [edit, setEdit] = useState<{ subject: string; body: string } | null>(null);
+  const [reply, setReply] = useState("");
+  const [own, setOwn] = useState("");
+
+  const run = async (key: string, fn: () => Promise<unknown>, done?: string) => {
+    setBusy(key);
+    try {
+      await fn();
+      if (done) toast(done, "ok");
+      await d.reload();
+      onChanged();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Something went wrong", "error");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const l = d.data?.lead;
+  const draft = d.data?.messages.filter((m) => m.direction === "out" && (m.status === "draft" || m.status === "failed")).at(-1);
+  const thread = d.data?.messages.filter((m) => m.status === "sent" || m.status === "received") || [];
+  const withLink = (t: string) => t.replaceAll("{{SAMPLE_LINK}}", d.data?.links.sample || "");
+  const waNum = (l?.phone || "").replace(/[^\d]/g, "").replace(/^0+/, "");
+  const wa = waNum ? `https://wa.me/${waNum.length === 10 ? "91" + waNum : waNum}?text=${encodeURIComponent(withLink(draft?.body || ""))}` : "";
+
+  const statusSelect = l && (
+    <Select className="h-8 rounded-[10px] text-[12.5px]" value={l.status} onChange={(e) => void run("status", () => api(`/api/leads/${id}`, { method: "PATCH", body: { status: e.target.value } }))}>
+      {Object.keys(STATUS_TONE).map((s) => <option key={s} value={s}>{s === "onboarded" ? "details received" : s.replace(/_/g, " ")}</option>)}
+    </Select>
+  );
+  const body = !l || !d.data ? <div className="py-16 text-center text-muted">Loading…</div> : (
+    <div className="space-y-4">
+      <div className="flex items-start gap-3">
+        <span className="grid size-11 shrink-0 place-items-center rounded-[10px] bg-gradient-to-br from-sky-400 to-blue-600 text-[13px] font-semibold text-white">{initials(l.name)}</span>
+        <div className="min-w-0 flex-1">
+          {inline && <h2 className="truncate text-[18px] font-semibold leading-tight">{l.name}</h2>}
+          <p className="flex flex-wrap items-center gap-x-2 text-[12.5px] text-muted">
+            {l.category} · {l.area}
+            {l.rating != null && <span className="flex items-center gap-0.5"><Star className="size-3 fill-amber-400 text-amber-400" />{l.rating} ({l.reviews})</span>}
+            <span>· fit {l.score}</span>
+          </p>
+        </div>
+        <div className="w-40 shrink-0">{statusSelect}</div>
+      </div>
+      {l.demo ? <p className="rounded-[10px] bg-amber-50 px-3 py-2 text-[12px] text-amber-900">Sample business for testing. Nothing is really sent.</p> : null}
+
+      <div className="grid gap-x-4 gap-y-2 rounded-[10px] bg-slate-50 p-3.5 text-[13px] sm:grid-cols-2">
+        <p className="flex min-w-0 gap-2"><MapPin className="mt-0.5 size-4 shrink-0 text-muted" /><span className="truncate" title={l.address || l.area}>{l.address || l.area}</span></p>
+        <p className="flex gap-2"><Phone className="mt-0.5 size-4 shrink-0 text-muted" />{l.phone ? <a href={`tel:${l.phone}`} className="hover:underline">{l.phone}</a> : <span className="text-muted">No phone</span>}</p>
+        <div className="flex min-w-0 gap-2"><Mail className="mt-2 size-4 shrink-0 text-muted" /><EmailEdit initial={l.email} onSave={(email) => void run("email", () => api(`/api/leads/${id}`, { method: "PATCH", body: { email } }), "Email saved")} /></div>
+        <p className="flex min-w-0 gap-2"><Globe className="mt-0.5 size-4 shrink-0 text-muted" />{l.website ? <a href={l.website} target="_blank" rel="noreferrer" className="truncate hover:underline">{l.website}</a> : <span className="text-muted">No website</span>}</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <a href={d.data.links.sample} target="_blank" rel="noreferrer" className="flex items-center gap-1 rounded-[10px] border border-line px-3 py-1 text-[12px] font-medium hover:border-blue-300 hover:text-blue-700">Sample page<ExternalLink className="size-3" /></a>
+        <a href={d.data.links.join} target="_blank" rel="noreferrer" className="flex items-center gap-1 rounded-[10px] border border-line px-3 py-1 text-[12px] font-medium hover:border-blue-300 hover:text-blue-700">Details form<ExternalLink className="size-3" /></a>
+        {l.maps_url && <a href={l.maps_url} target="_blank" rel="noreferrer" className="flex items-center gap-1 rounded-[10px] border border-line px-3 py-1 text-[12px] font-medium hover:border-blue-300 hover:text-blue-700">Google Maps<ExternalLink className="size-3" /></a>}
+        {l.gaps.map((g) => <span key={g} className="rounded-[10px] bg-amber-50 px-2.5 py-1 text-[11.5px] text-amber-800">{g}</span>)}
+      </div>
+      <NotesEdit initial={l.notes} onSave={(notes) => void run("notes", () => api(`/api/leads/${id}`, { method: "PATCH", body: { notes } }))} />
+            <ResearchPanel research={d.data.research} busy={busy === "research"} onRun={() => void run("research", () => api("/api/research", { body: { ids: [id] } }), "Research started")} />
+            {/* Draft awaiting approval */}
+            {draft && (
+              <div className={cx("rounded-[10px] border p-4", draft.needs_human ? "border-amber-300 bg-amber-50/60 dark:bg-amber-950/30" : "border-line")}>
+                <p className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted">
+                  {draft.needs_human ? <><AlertTriangle className="size-3.5 text-amber-600" />AI needs your help: {draft.error}</> : <>Draft · {draft.channel === "email" ? "email" : "send by phone/WhatsApp"}</>}
+                </p>
+                {edit ? (
+                  <div className="space-y-2">
+                    <Input value={edit.subject} onChange={(e) => setEdit({ ...edit, subject: e.target.value })} />
+                    <Textarea value={edit.body} onChange={(e) => setEdit({ ...edit, body: e.target.value })} className="min-h-[200px]" />
+                    <div className="flex gap-2">
+                      <Button size="sm" loading={busy === "save"} onClick={() => void run("save", () => api(`/api/leads/messages/${draft.id}`, { method: "PATCH", body: edit }).then(() => setEdit(null)))}>Save</Button>
+                      <Button size="sm" variant="ghost" onClick={() => setEdit(null)}>Cancel</Button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    {draft.subject && <p className="font-medium">{draft.subject}</p>}
+                    <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed">{withLink(draft.body) || <span className="text-muted">(No reply written. Write one below.)</span>}</p>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      {draft.channel === "email" && l.email && draft.body && (
+                        <Button size="sm" loading={busy === "approve"} icon={<Send className="size-3.5" />} onClick={() => void run("approve", () => api("/api/leads/approve", { body: { messageIds: [draft.id] } }), emailOn ? "Sent" : "Sent (simulated)")}>Approve & send</Button>
+                      )}
+                      {draft.channel === "manual" && wa && <a href={wa} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-[10px] bg-[#25d366] px-3.5 text-xs font-medium text-white"><MessageCircle className="size-3.5" />Open in WhatsApp</a>}
+                      {draft.channel === "manual" && <Button size="sm" variant="secondary" loading={busy === "manual"} icon={<Check className="size-3.5" />} onClick={() => void run("manual", () => api(`/api/leads/messages/${draft.id}`, { method: "POST" }), "Marked as sent")}>I sent it</Button>}
+                      <Button size="sm" variant="secondary" onClick={() => setEdit({ subject: draft.subject, body: draft.body })}>Edit</Button>
+                      <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} loading={busy === "discard"} onClick={() => void run("discard", () => api(`/api/leads/messages/${draft.id}`, { method: "DELETE" }))}>Discard</Button>
+                    </div>
+                    {draft.channel === "manual" && <p className="mt-2 text-xs text-muted">No public email. Send this yourself from your phone; automatic WhatsApp messages to people who haven&apos;t opted in are against WhatsApp rules.</p>}
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* Conversation */}
+            <div>
+              <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted">Conversation</p>
+              {thread.length === 0 ? <p className="rounded-[10px] bg-panel-2 p-4 text-sm text-muted">Nothing sent yet.</p> : (
+                <div className="space-y-2">
+                  {thread.map((m) => (
+                    <div key={m.id} className={cx("max-w-[88%] rounded-[10px] px-4 py-3 text-sm", m.direction === "in" ? "bg-panel-2" : "ml-auto bg-brand text-white")}>
+                      <p className={cx("mb-1 text-[11px]", m.direction === "in" ? "text-muted" : "text-white/55")}>
+                        {m.direction === "in" ? (m.author === "logged" ? "They said (logged by you)" : "They replied") : m.author === "ai-reply" ? "AI replied" : m.author.startsWith("admin") ? "You" : "AI · first message"} · {timeAgo(m.created_at)}{m.external_id === "simulated" ? " · simulated" : m.external_id === "manual" ? " · sent by you" : ""}
+                      </p>
+                      <p className="whitespace-pre-wrap leading-relaxed">{m.direction === "out" ? withLink(m.body) : m.body}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Log a reply */}
+            <div className="rounded-[10px] border border-line p-4">
+              <p className="text-sm font-medium">Did they reply by phone, WhatsApp or email?</p>
+              <p className="text-xs text-muted">Paste what they said. The AI decides what it means and replies (or asks you if unsure).</p>
+              <Textarea className="mt-2 min-h-[70px]" value={reply} onChange={(e) => setReply(e.target.value)} placeholder="e.g. Yes interested, how much does it cost?" />
+              <Button size="sm" className="mt-2" variant="dark" loading={busy === "reply"} disabled={!reply.trim()} icon={<Sparkles className="size-3.5" />}
+                onClick={() => void run("reply", () => api<{ decision: { intent: string } }>(`/api/leads/${id}`, { body: { action: "log_reply", text: reply } }).then((r) => { setReply(""); toast(`AI read it as: ${r.decision.intent.replace(/_/g, " ")}`, "info"); }))}>Let AI handle it</Button>
+            </div>
+
+            {l.email && (
+              <div className="rounded-[10px] border border-line p-4">
+                <p className="text-sm font-medium">Write your own email</p>
+                <Textarea className="mt-2 min-h-[70px]" value={own} onChange={(e) => setOwn(e.target.value)} />
+                <Button size="sm" className="mt-2" variant="secondary" loading={busy === "own"} disabled={!own.trim()} icon={<Send className="size-3.5" />}
+                  onClick={() => void run("own", () => api(`/api/leads/${id}`, { body: { action: "send", body: own } }).then(() => setOwn("")), "Sent")}>Send now</Button>
+              </div>
+            )}
+            {d.data.details && <VendorDetails details={d.data.details} name={l.name} />}
+    </div>
+  );
+  if (inline) return body;
+  return <Modal open onClose={onClose} title={l?.name || "Lead"} wide>{body}</Modal>;
+}
+
+function Claim({ status }: { status: Status }) {
+  return status === "verified"
+    ? <span className="shrink-0 rounded-[10px] bg-emerald-100 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-emerald-800">verified</span>
+    : <span className="shrink-0 rounded-[10px] bg-amber-100 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-amber-800">assumption</span>;
+}
+
+/** Business Research Agent output: opportunity report with verified vs assumed claims and sources. */
+function ResearchPanel({ research, busy, onRun }: { research: Research; busy: boolean; onRun: () => void }) {
+  const pending = research && ["queued", "running"].includes(research.status);
+  const r = research?.report;
+  const head = (
+    <div className="flex flex-wrap items-center gap-2">
+      <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted"><FileSearch className="size-3.5" />Research report</p>
+      {research?.finished_at && <span className="text-xs text-muted">{timeAgo(research.finished_at)} · {research.engine === "claude" ? "AI analysis" : "rule-based"}</span>}
+      <Button size="sm" variant="secondary" className="ml-auto" loading={busy || Boolean(pending)} onClick={onRun}>{pending ? (research!.status === "running" ? "Researching…" : "Queued…") : research ? "Run again" : "Research this business"}</Button>
+    </div>
+  );
+  if (!research || !r) {
+    return (
+      <div className="rounded-[10px] border border-line p-4">
+        {head}
+        <p className="mt-2 text-sm text-muted">{research?.status === "failed" ? `Research failed: ${research.error}` : pending ? "Reading their public listing and website…" : "Reads their listing and own website (robots.txt respected) and writes an opportunity report. Nothing is sent to the business."}</p>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-4 rounded-[10px] border border-line p-4">
+      {head}
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="w-28"><div className="h-1.5 overflow-hidden rounded-[10px] bg-panel-2"><div className="h-full rounded-[10px] bg-brand" style={{ width: `${r.score}%` }} /></div><p className="mt-1 text-xs text-muted">Opportunity {r.score}/100</p></div>
+        <Badge tone={r.confidence === "high" ? "green" : r.confidence === "medium" ? "blue" : "amber"}>{r.confidence} confidence</Badge>
+        <span className="text-xs text-muted">{r.confidence_reason}</span>
+      </div>
+      <p className="text-sm leading-relaxed">{r.overview}</p>
+      {r.products_services.length > 0 && <p className="text-sm"><span className="text-muted">Products / services: </span>{r.products_services.join(", ")}</p>}
+
+      <Section title="Facts">
+        {r.facts.map((f, i) => <Row key={i} status={f.status} text={f.statement} source={f.source} />)}
+      </Section>
+      <Section title="Marketing presence">
+        {r.marketing_presence.map((m, i) => <Row key={i} status={m.status} text={<><span className="font-medium">{m.channel}: </span>{m.observation}</>} source={m.source} />)}
+      </Section>
+      <Section title="Gaps">
+        {r.gaps.map((g, i) => <Row key={i} status={g.status} text={<><span className="font-medium">{g.gap}. </span><span className="text-muted">{g.why}</span></>} source={g.source} />)}
+      </Section>
+      <Section title="Recommended services">
+        {r.recommended_services.map((s, i) => <li key={i} className="text-sm"><span className="font-medium">{s.service}</span> <span className="text-muted">· {s.reason}</span></li>)}
+      </Section>
+      <div className="grid gap-3 md:grid-cols-2">
+        <div className="rounded-[10px] bg-panel-2 p-3 text-sm">
+          <p className="text-xs font-medium uppercase tracking-wider text-muted">Campaign idea{r.campaign_idea.occasion ? ` · ${r.campaign_idea.occasion}` : ""}</p>
+          <p className="mt-1 font-medium">{r.campaign_idea.title}</p>
+          <p className="mt-0.5 text-muted">{r.campaign_idea.description}</p>
+        </div>
+        <div className="rounded-[10px] bg-panel-2 p-3 text-sm">
+          <p className="text-xs font-medium uppercase tracking-wider text-muted">First sample · {r.first_sample.type}</p>
+          <p className="mt-1 font-medium">“{r.first_sample.headline}”</p>
+          <p className="mt-0.5 text-muted">{r.first_sample.concept}</p>
+        </div>
+      </div>
+      <Section title="Sources">
+        {research.sources.map((s, i) => (
+          <li key={i} className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="rounded-[10px] bg-panel-2 px-2 py-0.5">{s.kind === "social_link" ? "link only, not read" : s.kind}</span>
+            <span className="font-medium">{s.label}</span>
+            {s.url && <a href={s.url} target="_blank" rel="noreferrer" className="max-w-[260px] truncate text-muted hover:underline">{s.url}</a>}
+            {s.fetchedAt && <span className="text-muted">read {new Date(s.fetchedAt).toLocaleString()}</span>}
+          </li>
+        ))}
+      </Section>
+    </div>
+  );
+}
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return <div><p className="mb-1.5 text-xs font-medium uppercase tracking-wider text-muted">{title}</p><ul className="space-y-1.5">{children}</ul></div>;
+}
+function Row({ status, text, source }: { status: Status; text: React.ReactNode; source: string }) {
+  return <li className="flex items-start gap-2 text-sm"><Claim status={status} /><span className="min-w-0">{text}{source && <span className="text-xs text-muted"> · {source}</span>}</span></li>;
+}
+
+function VendorDetails({ details, name }: { details: NonNullable<Detail["details"]>; name: string }) {
+  const rows: [string, unknown][] = [
+    ["Business", details.businessName], ["Owner", details.ownerName], ["Phone", details.phone], ["WhatsApp", details.whatsapp], ["Email", details.email],
+    ["Type", details.industry], ["Area", details.location], ["Address", details.address], ["Language", details.language], ["Customers", details.audience],
+    ["Offer", details.offer], ["Hours", details.hours], ["Special", details.special], ["Wants", Array.isArray(details.wants) ? details.wants.join(", ") : ""], ["About", details.description],
+  ];
+  const download = () => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(details, null, 2)], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-details.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+  return (
+    <div className="rounded-[10px] border border-emerald-200 bg-emerald-50/50 p-4 dark:border-emerald-900 dark:bg-emerald-950/30">
+      <div className="mb-3 flex items-center gap-2">
+        <UserCheck className="size-4 text-emerald-700" /><p className="font-medium">Details they shared</p>
+        <Button size="sm" variant="secondary" className="ml-auto" onClick={download}>Download</Button>
+      </div>
+      <dl className="grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-[110px_1fr]">
+        {rows.filter(([, v]) => typeof v === "string" && v).map(([k, v]) => <Fragment key={k}><dt className="text-muted">{k}</dt><dd className="whitespace-pre-wrap">{String(v)}</dd></Fragment>)}
+      </dl>
+      {details.products && details.products.length > 0 && (
+        <div className="mt-3">
+          <p className="mb-1 text-xs font-medium uppercase tracking-wider text-muted">Products</p>
+          <ul className="space-y-1 text-sm">{details.products.map((p, i) => <li key={i}><span className="font-medium">{p.name}</span>{p.price && ` · ${p.price}`}{p.description && <span className="text-muted"> · {p.description}</span>}</li>)}</ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function EmailEdit({ initial, onSave }: { initial: string; onSave: (v: string) => void }) {
+  const [v, setV] = useState(initial);
+  return <div className="flex min-w-0 flex-1 gap-2"><Input className="h-8" value={v} onChange={(e) => setV(e.target.value)} placeholder="No public email: add one" />{v !== initial && <Button size="sm" onClick={() => onSave(v)}>Save</Button>}</div>;
+}
+function NotesEdit({ initial, onSave }: { initial: string; onSave: (v: string) => void }) {
+  const [v, setV] = useState(initial);
+  return <Textarea value={v} onChange={(e) => setV(e.target.value)} onBlur={() => v !== initial && onSave(v)} className="min-h-[44px]" placeholder="Notes: visited the shop, owner is Ravi…" />;
+}

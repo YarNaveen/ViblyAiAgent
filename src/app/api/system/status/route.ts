@@ -5,12 +5,12 @@ import { dbKind } from "@/lib/db";
 import { aiStatus } from "@/lib/ai";
 import { sendingEnabled } from "@/lib/flags";
 import { emailConfigured, whatsappConfigured } from "@/lib/channels";
-import { discoverySource, SOURCE_LABEL } from "@/lib/outreach/find";
+import { activeDiscoverySource, SOURCE_LABEL } from "@/lib/outreach/find";
 
 /** Which provider each part of the system uses right now. Never returns secrets. */
 export const GET = authed(async () => {
   const ai = await aiStatus();
-  const src = discoverySource();
+  const src = await activeDiscoverySource();
   return {
     database: dbKind() === "postgres" ? "Supabase Postgres" : "Local SQLite file",
     discovery: SOURCE_LABEL[src],

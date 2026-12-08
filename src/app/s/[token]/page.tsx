@@ -8,7 +8,7 @@ import { playbookFor } from "@/lib/playbooks";
 import { api, useApi } from "@/lib/client";
 import { svgUrl } from "@/lib/svg";
 
-type Demo = { id: string; title: string; kind: "video" | "image"; url: string };
+type Demo = { id: string; title: string; kind: "video" | "image" | "link"; url: string };
 type PublicLead = { lead: { name: string; category: string; industry: string; area: string; pitch: { headline?: string; tagline?: string }; status: string; demo: boolean }; company: string; whatsapp?: string; demos: Demo[] };
 
 const PALETTE: Record<string, { primary: string; secondary: string; accent: string; font: string }> = {
@@ -77,13 +77,21 @@ export default function SamplePage({ params }: { params: Promise<{ token: string
 
       {(d.data?.demos.length ?? 0) > 0 && (
         <section className="mx-auto mt-16 max-w-[1100px] px-5">
-          <h2 className="text-center text-[30px] font-medium tracking-[-0.03em] sm:text-[40px]">Watch what we make</h2>
-          <p className="mx-auto mt-2 max-w-[520px] text-center text-[16px] text-[var(--l-body)]">Short promo videos we made for local businesses like yours.</p>
+          <h2 className="text-center text-[30px] font-medium tracking-[-0.03em] sm:text-[40px]">See what we make</h2>
+          <p className="mx-auto mt-2 max-w-[520px] text-center text-[16px] text-[var(--l-body)]">Videos, posters, social posts and websites we made for local businesses like yours.</p>
           <div className="mt-8 grid items-start gap-4 sm:grid-cols-3">
             {d.data!.demos.map((m) => (
               <figure key={m.id} className="overflow-hidden rounded-[10px] bg-black shadow-[0_30px_60px_-30px_rgba(0,0,0,.35)]">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                {m.kind === "video" ? <video src={`${m.url}#t=0.3`} controls playsInline preload="metadata" className="aspect-[9/16] w-full object-cover" /> : <img src={m.url} alt={m.title} className="w-full" />}
+                {m.kind === "video" ? <video src={`${m.url}#t=0.3`} controls playsInline preload="metadata" className="aspect-[9/16] w-full object-cover" />
+                  : m.kind === "link" ? (
+                    <a href={m.url} target="_blank" rel="noopener noreferrer" className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-3 bg-gradient-to-br from-emerald-50 to-sky-50 p-6 text-center text-ink">
+                      <Globe className="size-10" /><span className="break-all text-[14px]">{m.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</span>
+                      <span className="text-[13px] font-medium underline">Visit the website</span>
+                    </a>
+                  ) : (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={m.url} alt={m.title} className="w-full" />
+                )}
                 <figcaption className="bg-white px-4 py-3 text-[14px] font-medium">{m.title}</figcaption>
               </figure>
             ))}

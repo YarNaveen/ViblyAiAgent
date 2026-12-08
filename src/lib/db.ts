@@ -97,6 +97,8 @@ const ADDED_COLUMNS: [string, string][] = [
   ["agent_runs", "provider TEXT NOT NULL DEFAULT ''"], ["agent_runs", "title TEXT NOT NULL DEFAULT ''"],
   ["agent_runs", "progress TEXT NOT NULL DEFAULT ''"], ["agent_runs", "steps INTEGER NOT NULL DEFAULT 0"],
   ["agent_runs", "cancel_requested INTEGER NOT NULL DEFAULT 0"],
+  // Demo resources: what it is (video, poster, social post, website) and, for websites, the link.
+  ["demo_media", "resource TEXT NOT NULL DEFAULT ''"], ["demo_media", "link TEXT NOT NULL DEFAULT ''"],
   // Where a lead's information came from, and whether its contact details were confirmed on its own website.
   ["leads", "source_url TEXT NOT NULL DEFAULT ''"], ["leads", "contact_confidence TEXT NOT NULL DEFAULT ''"], ["leads", "verified_at TEXT"],
 ];

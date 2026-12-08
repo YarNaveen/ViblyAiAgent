@@ -50,6 +50,12 @@ export function discoverySource(): DiscoverySource {
   if (ai.chosenProvider() === "anthropic" && ai.claudeConfigured()) return "claude_search";
   return ai.groqConfigured() ? "groq_search" : "osm";
 }
+/** The source a search started now would really use (Claude without budget hands over to the free search). */
+export async function activeDiscoverySource(): Promise<DiscoverySource> {
+  const s = discoverySource();
+  if (s === "claude_search" && !env.discoverySource && !(await ai.claudeBudgetOk())) return ai.groqConfigured() ? "groq_search" : "osm";
+  return s;
+}
 export const SOURCE_LABEL: Record<DiscoverySource, string> = {
   google_places: "Google Places",
   osm: "OpenStreetMap (free)",

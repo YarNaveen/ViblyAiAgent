@@ -47,8 +47,8 @@ export const TOOLS: ToolDef[] = [
   define({
     name: "list_leads", permission: "view", policy: "read",
     description: "List businesses in the pipeline, best fit first. Use to find candidates to research, draft or review.",
-    schema: z.object({ status: z.enum(["any", "new", "drafted", "contacted", "replied", "interested", "onboarded", "not_interested", "unsubscribed"]), research: z.enum(["any", "none", "done"]), limit: z.number().int().min(1).max(50) }),
-    jsonSchema: obj({ status: { type: "string", enum: ["any", "new", "drafted", "contacted", "replied", "interested", "onboarded", "not_interested", "unsubscribed"] }, research: { type: "string", enum: ["any", "none", "done"] }, limit: { type: "integer", description: "1 to 50" } }),
+    schema: z.object({ status: z.enum(["any", "new", "drafted", "contacted", "replied", "interested", "onboarded", "not_interested", "unsubscribed"]).default("any"), research: z.enum(["any", "none", "done"]).default("any"), limit: z.number().int().min(1).max(50).default(20) }),
+    jsonSchema: obj({ status: { type: "string", enum: ["any", "new", "drafted", "contacted", "replied", "interested", "onboarded", "not_interested", "unsubscribed"] }, research: { type: "string", enum: ["any", "none", "done"] }, limit: { type: "integer", description: "1 to 50" } }, []),
     run: async ({ status, research, limit }) => {
       const where: string[] = [], args: string[] = [];
       if (status !== "any") { where.push("status = ?"); args.push(status); }
@@ -76,8 +76,8 @@ export const TOOLS: ToolDef[] = [
   define({
     name: "start_discovery", permission: "discover",
     description: `Start a discovery job that finds businesses of one category in one place and adds them to the pipeline as "new". It never contacts anyone. Typical categories: ${TARGET_CATEGORIES.join(", ")}.`,
-    schema: z.object({ category: z.string().min(2).max(60), city: z.string().min(2).max(80), state: z.string().max(80), country: z.string().max(80), count: z.number().int().min(1).max(60) }),
-    jsonSchema: obj({ category: { type: "string" }, city: { type: "string" }, state: { type: "string", description: "Empty if unknown" }, country: { type: "string", description: "Default India" }, count: { type: "integer", description: "1 to 60, default 20" } }),
+    schema: z.object({ category: z.string().min(2).max(60), city: z.string().min(2).max(80), state: z.string().max(80).default(""), country: z.string().max(80).default("India"), count: z.number().int().min(1).max(60).default(20) }),
+    jsonSchema: obj({ category: { type: "string" }, city: { type: "string" }, state: { type: "string", description: "Empty if unknown" }, country: { type: "string", description: "Default India" }, count: { type: "integer", description: "1 to 60, default 20" } }, ["category", "city"]),
     // OpenStreetMap and Gemini's free tier cost nothing; Google Places and Claude web search are billed, so they need a person's approval.
     policy: () => (discoverySource() === "google_places" || discoverySource() === "claude_search" ? "approval" : "internal"),
     summary: (i) => `Find up to ${i.count} ${i.category} in ${[i.city, i.state, i.country].filter(Boolean).join(", ")} (${discoverySource() === "claude_search" ? "Claude web search is billed, about $0.10-0.25 per search run, when the AI budget allows; otherwise free OpenStreetMap" : "Google Places requests are billed"})`,
@@ -112,7 +112,7 @@ export const TOOLS: ToolDef[] = [
   define({
     name: "list_drafts", permission: "view", policy: "read",
     description: "Drafted messages waiting for approval, with their message ids.",
-    schema: z.object({ limit: z.number().int().min(1).max(50) }), jsonSchema: obj({ limit: { type: "integer" } }),
+    schema: z.object({ limit: z.number().int().min(1).max(50).default(20) }), jsonSchema: obj({ limit: { type: "integer", description: "1 to 50, default 20" } }, []),
     run: async ({ limit }) => all("SELECT m.id, m.lead_id, l.name, m.channel, m.subject, m.kind, m.needs_human FROM lead_messages m JOIN leads l ON l.id = m.lead_id WHERE m.status = 'draft' AND m.direction = 'out' ORDER BY m.created_at DESC LIMIT ?", Math.min(50, limit)),
   }),
   define({

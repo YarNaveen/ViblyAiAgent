@@ -15,7 +15,7 @@ const NAV = [
   { href: "/home", label: "Assistant", icon: Bot, tag: "ai" },
   { href: "/discovery", label: "Discovery", icon: Radar },
   { href: "/leads", label: "Vendors", icon: Users, count: "all" },
-  { href: "/demos", label: "Demo videos", icon: Clapperboard },
+  { href: "/demos", label: "Demo", icon: Clapperboard },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 const PIPELINE = [

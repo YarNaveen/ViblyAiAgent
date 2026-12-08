@@ -1,9 +1,9 @@
 import { authed, body, str, HttpError } from "@/lib/api";
 import { createJob, listJobs, setJobStatus, TARGET_CATEGORIES, type Filters } from "@/lib/discovery";
-import { discoverySource, SOURCE_LABEL } from "@/lib/outreach/find";
+import { activeDiscoverySource, SOURCE_LABEL } from "@/lib/outreach/find";
 
 export const GET = authed(async () => {
-  const source = discoverySource();
+  const source = await activeDiscoverySource();
   return { jobs: await listJobs(), categories: TARGET_CATEGORIES, live: source !== "demo", source, sourceLabel: SOURCE_LABEL[source] };
 });
 

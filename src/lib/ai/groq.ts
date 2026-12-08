@@ -76,7 +76,7 @@ export const groqProvider: AiProvider = {
       max_completion_tokens: req.maxTokens ?? 8192,
       ...reasoning(model, req.effort),
       stream: true,
-    }, { signal: req.signal }), { signal: req.signal });
+    }, { signal: req.signal }), { signal: req.signal, maxWaitSec: 20 });
 
     let text = "";
     let finish = "";
@@ -114,7 +114,7 @@ export const groqProvider: AiProvider = {
       response_format: { type: "json_schema", json_schema: { name: "answer", schema: cleanSchema(req.schema) } },
       max_completion_tokens: req.maxTokens ?? 8192,
       ...reasoning(model, req.tier === "fast" ? "low" : req.effort),
-    }, { signal: req.signal }), { signal: req.signal });
+    }, { signal: req.signal }), { signal: req.signal, maxWaitSec: 20 });
     const c = res.choices[0];
     if (c?.finish_reason === "length") throw new Error("The AI response was too long. Please try a shorter request.");
     return { data: parseJsonText<T>(c?.message?.content ?? ""), usage: usageOf(res.usage), model };

@@ -14,7 +14,14 @@ import { all, audit, get, insert, now, run, uid } from "./db";
  */
 export const MEDIA_TYPES: Record<string, string> = { "video/mp4": "mp4", "video/webm": "webm", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 export const MAX_MEDIA_BYTES = 200 * 1024 * 1024;
-export type DemoMedia = { id: string; title: string; industry: string; kind: "video" | "image"; path: string; mime: string; size: number; created_at: string };
+export type DemoMedia = { id: string; title: string; industry: string; kind: "video" | "image" | "link"; path: string; mime: string; size: number; created_at: string; resource?: string; link?: string };
+/** What a demo resource is. Files: video, poster, post. Links: website. */
+export const RESOURCES = [
+  { id: "video", label: "Video" }, { id: "poster", label: "Poster" }, { id: "post", label: "Social post" }, { id: "website", label: "Website" },
+] as const;
+export type Resource = (typeof RESOURCES)[number]["id"];
+export const resourceOf = (m: Pick<DemoMedia, "kind" | "resource">): Resource =>
+  (RESOURCES.some((r) => r.id === m.resource) ? m.resource : m.kind === "video" ? "video" : m.kind === "link" ? "website" : "poster") as Resource;
 
 /** Identifies the real file type from its first bytes (magic numbers). */
 export function sniffMime(b: Buffer): string | null {
@@ -46,7 +53,7 @@ async function supabasePut(key: string, buf: Buffer, mime: string) {
   await recordCost("supabase_storage", "bytes", buf.length, 0, { ref: key });
 }
 
-export async function saveMedia(buf: Buffer, mime: string, title: string, industry: string): Promise<DemoMedia> {
+export async function saveMedia(buf: Buffer, mime: string, title: string, industry: string, resource?: Resource): Promise<DemoMedia> {
   const id = uid("dm_");
   const file = `${id}.${MEDIA_TYPES[mime]}`;
   let stored = file;
@@ -57,7 +64,16 @@ export async function saveMedia(buf: Buffer, mime: string, title: string, indust
     fs.mkdirSync(MEDIA_DIR, { recursive: true });
     fs.writeFileSync(path.join(MEDIA_DIR, file), buf);
   }
-  await insert("demo_media", { id, title, industry, kind: mime.startsWith("video/") ? "video" : "image", path: stored, mime, size: buf.length, created_at: now() });
+  const kind = mime.startsWith("video/") ? "video" : "image";
+  const res: Resource = kind === "video" ? "video" : resource === "post" ? "post" : "poster";
+  await insert("demo_media", { id, title, industry, kind, path: stored, mime, size: buf.length, resource: res, link: "", created_at: now() });
+  return (await get<DemoMedia>("SELECT * FROM demo_media WHERE id = ?", id))!;
+}
+
+/** A website we built, shown to vendors as a link (nothing is downloaded or stored). */
+export async function saveLink(url: string, title: string, industry: string): Promise<DemoMedia> {
+  const id = uid("dm_");
+  await insert("demo_media", { id, title, industry, kind: "link", path: "", mime: "text/uri-list", size: 0, resource: "website", link: url, created_at: now() });
   return (await get<DemoMedia>("SELECT * FROM demo_media WHERE id = ?", id))!;
 }
 
@@ -77,13 +93,26 @@ export function mediaFile(m: DemoMedia) {
   const abs = path.resolve(root, isPublic ? m.path.slice(PUBLIC_PREFIX.length) : m.path);
   return abs.startsWith(root + path.sep) && fs.existsSync(abs) ? abs : null;
 }
-export const mediaView = (m: DemoMedia) => ({ id: m.id, title: m.title, industry: m.industry, kind: m.kind, mime: m.mime, size: m.size, created_at: m.created_at, url: `/api/media/${m.id}` });
+export const mediaView = (m: DemoMedia) => ({
+  id: m.id, title: m.title, industry: m.industry, kind: m.kind, resource: resourceOf(m), mime: m.mime, size: m.size, created_at: m.created_at,
+  url: m.kind === "link" ? m.link || "" : `/api/media/${m.id}`,
+});
 
-/** Up to 3 videos for this industry, topped up with general ones. */
+/**
+ * What a vendor's sample page shows: up to 6 resources (at most 3 of each type), this business
+ * type's own first, then work for any business.
+ */
 export async function demosFor(industry: string) {
-  const own = await all<DemoMedia>("SELECT * FROM demo_media WHERE industry = ? ORDER BY created_at DESC LIMIT 3", industry);
-  const extra = own.length < 3 ? await all<DemoMedia>("SELECT * FROM demo_media WHERE industry != ? ORDER BY CASE WHEN industry = 'general' THEN 0 ELSE 1 END, created_at DESC LIMIT ?", industry, 3 - own.length) : [];
-  return [...own, ...extra].map(mediaView);
+  const rows = await all<DemoMedia>("SELECT * FROM demo_media ORDER BY CASE WHEN industry = ? THEN 0 WHEN industry = 'general' THEN 1 ELSE 2 END, created_at DESC LIMIT 60", industry);
+  const per: Record<string, number> = {};
+  const out: DemoMedia[] = [];
+  for (const m of rows) {
+    const r = resourceOf(m);
+    if ((per[r] = (per[r] || 0) + 1) > 3) continue;
+    out.push(m);
+    if (out.length >= 6) break;
+  }
+  return out.map(mediaView);
 }
 export async function deleteMedia(id: string, userId: string | null = null) {
   const m = await get<DemoMedia>("SELECT * FROM demo_media WHERE id = ?", id);

@@ -98,6 +98,18 @@ export async function recordAiUsage(u: Usage, ref: string, p: AiProvider = provi
   await recordCost(p.id, "tokens", u.inputTokens + u.outputTokens + u.cacheReadTokens + u.cacheWriteTokens, p.costUsd(u, model), { estimated: false, ref });
 }
 
+/**
+ * Providers out of their quota for a while (a daily free quota, or a long wait) are tried last
+ * until the wait is over, so every step of a task doesn't hit the same wall and repeat the notice.
+ */
+const cooldown = new Map<string, number>();
+function noteBusy(p: AiProvider, e: AiBusyError) {
+  const long = e.retryAfterSec ? e.retryAfterSec > 60 : /quota|per day|daily/i.test(e.message);
+  if (long) cooldown.set(p.id, Date.now() + Math.min(e.retryAfterSec || 30 * 60, 60 * 60) * 1000);
+}
+const cooling = (p: AiProvider) => (cooldown.get(p.id) ?? 0) > Date.now();
+const ordered = (chain: AiProvider[]) => [...chain.filter((p) => !cooling(p)), ...chain.filter(cooling)];
+
 /** Can this fallback take a call now? Paid fallbacks need budget left. */
 async function usable(p: AiProvider) {
   if (!p.configured()) return false;
@@ -112,7 +124,7 @@ async function usable(p: AiProvider) {
  */
 export async function aiTurn(req: TurnRequest, ref: string, events?: TurnEvents): Promise<TurnResult> {
   await guard();
-  const chain = providerChain();
+  const chain = ordered(providerChain());
   let streamed = false;
   const ev: TurnEvents = { ...events, onText: (d) => { streamed = true; events?.onText?.(d); } };
   let lastErr: unknown;
@@ -129,6 +141,7 @@ export async function aiTurn(req: TurnRequest, ref: string, events?: TurnEvents)
     } catch (e) {
       lastErr = e;
       if (!(e instanceof AiBusyError) || streamed || req.signal?.aborted) throw e;
+      noteBusy(p, e);
       const next = chain.slice(i + 1).find((x) => x.configured());
       if (next) events?.onNotice?.(`${e.message}. Switching to ${next.label}.`);
       console.warn("[ai]", e.message);
@@ -140,7 +153,7 @@ export async function aiTurn(req: TurnRequest, ref: string, events?: TurnEvents)
 /** One structured (JSON) answer with the same limits and fallback rules. */
 export async function aiStructured<T>(req: StructuredRequest, ref: string) {
   await guard();
-  const chain = providerChain();
+  const chain = ordered(providerChain());
   let lastErr: unknown;
   for (let i = 0; i < chain.length; i++) {
     const p = chain[i];
@@ -152,6 +165,7 @@ export async function aiStructured<T>(req: StructuredRequest, ref: string) {
     } catch (e) {
       lastErr = e;
       if (!(e instanceof AiBusyError) || req.signal?.aborted) throw e;
+      noteBusy(p, e);
       console.warn("[ai]", e.message);
     }
   }

@@ -1,8 +1,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowUpRight, Mic, MicOff, Send, Square, Volume2, VolumeX, X } from "lucide-react";
-import { api, useApi } from "@/lib/client";
+import { ArrowUpRight, ChevronDown, MessageSquarePlus, Mic, MicOff, Send, Square, Trash2, Volume2, VolumeX, X } from "lucide-react";
+import { api, timeAgo, useApi } from "@/lib/client";
 import { RobotHead } from "robot-heads";
 import { cx } from "@/components/ui";
 
@@ -39,11 +39,18 @@ function store<T>(key: string, fallback: T, storage: () => Storage | null) {
 const ls = () => (typeof window === "undefined" ? null : window.localStorage);
 const ss = () => (typeof window === "undefined" ? null : window.sessionStorage);
 export const mutedStore = store<boolean>("vibly.muted", false, ls);
-export const awakeStore = store<boolean>("vibly.awake", false, ss);
+/** The day (local, YYYY-MM-DD) the assistant was last woken: the wake-up screen shows once a day. */
+const awakeDayStore = store<string>("vibly.awakeDay", "", ls);
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+export const awakeStore = {
+  use: () => awakeDayStore.use() === today(),
+  set: (v: boolean) => awakeDayStore.set(v ? today() : ""),
+  get: () => awakeDayStore.get() === today(),
+};
 /** Whether the floating assistant panel is open (the sidebar's "Ask Vibly" opens it on desktop). */
 export const dockStore = store<boolean>("vibly.dock", false, ss);
-/** The current conversation (the server keeps its history, so the agent remembers earlier turns). */
-const convStore = store<string>("vibly.conversation", "", ss);
+/** The current conversation (the server keeps its history, so the agent remembers earlier turns). Kept across visits. */
+export const convStore = store<string>("vibly.conversation", "", ls);
 
 /** Is real AI on? Shared by the sidebar, the assistant header and Settings. */
 export function useAiStatus() {
@@ -258,9 +265,22 @@ export function Typewriter({ text, speed = 18, className, onDone }: { text: stri
 const TONE = { ok: "border-emerald-200 bg-emerald-50", warn: "border-amber-200 bg-amber-50", info: "border-brand/20 bg-brand-soft/60" };
 
 /** Conversation console: text or voice in, spoken + written replies with cards and quick actions. */
-export function AssistantChat({ initial = [], suggestions = [], onState, className, autoFocus }: { initial?: Msg[]; suggestions?: string[]; onState?: (s: OrbState) => void; className?: string; autoFocus?: boolean }) {
+export function AssistantChat({ initial = [], suggestions = [], onState, className, autoFocus, onSaved }: { initial?: Msg[]; suggestions?: string[]; onState?: (s: OrbState) => void; className?: string; autoFocus?: boolean; onSaved?: () => void }) {
   const router = useRouter();
   const [msgs, setMsgs] = useState<Msg[]>(initial);
+  const [loadingHistory, setLoadingHistory] = useState(() => Boolean(convStore.get()));
+  // Show the earlier messages of the current chat (the server keeps them).
+  useEffect(() => {
+    const id = convStore.get();
+    if (!id) return;
+    let live = true;
+    api<{ turns: { role: "user" | "assistant"; content: string; engine: string }[] }>(`/api/assistant/conversations/${id}`)
+      .then((r) => { if (live && r.turns.length) setMsgs((m) => [...m.slice(0, initial.length), ...r.turns.map((t): Msg => ({ role: t.role, text: t.content, engine: t.role === "assistant" ? (t.engine === "rules" ? "rules" : "ai") : undefined }))]); })
+      .catch(() => {})
+      .finally(() => { if (live) setLoadingHistory(false); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
@@ -310,8 +330,9 @@ export function AssistantChat({ initial = [], suggestions = [], onState, classNa
     } finally {
       setBusy(false);
       setRunId(null);
+      onSaved?.();
     }
-  }, [busy, voice]);
+  }, [busy, voice, onSaved]);
 
   const stop = async () => {
     if (!runId) return;
@@ -324,6 +345,7 @@ export function AssistantChat({ initial = [], suggestions = [], onState, classNa
   return (
     <div className={cx("flex min-h-0 flex-col", className)}>
       <div className="no-scrollbar min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+        {loadingHistory && <p className="text-center text-[12px] text-muted">Loading this chat…</p>}
         {msgs.map((m, i) => (
           <div key={i} className={cx("max-w-[92%]", m.role === "user" ? "ml-auto" : "")}>
             <div className={cx("rounded-[10px] px-4 py-2.5 text-[14px] leading-relaxed", m.role === "user" ? "rounded-br-md bg-gradient-to-br from-[#3b82f6] to-[#2563eb] text-white shadow-md shadow-blue-500/20" : "rounded-bl-md bg-[#f1f5fb] text-ink")}>
@@ -392,9 +414,56 @@ export function AssistantChat({ initial = [], suggestions = [], onState, classNa
   );
 }
 
+/* ------------------------------- Chat history ------------------------------ */
+
+type ChatSummary = { id: string; title: string; updated: string; turns: number };
+
+/**
+ * The person's chats: switch between them, start a new one or delete an old one. `onSwitch` is
+ * called after the current chat changed, so the caller can show it.
+ */
+export function ChatMenu({ onSwitch, refreshKey = 0 }: { onSwitch: () => void; refreshKey?: number }) {
+  const [open, setOpen] = useState(false);
+  const current = convStore.use();
+  const list = useApi<{ conversations: ChatSummary[] }>(`/api/assistant/conversations?r=${refreshKey}`);
+  const chats = list.data?.conversations || [];
+  const title = chats.find((c) => c.id === current)?.title || "New chat";
+  const pick = (id: string) => { convStore.set(id); setOpen(false); onSwitch(); };
+  const remove = async (id: string) => {
+    if (!window.confirm("Delete this chat? Its messages are removed for good. Tasks, approvals and vendors are not affected.")) return;
+    await api(`/api/assistant/conversations/${id}`, { method: "DELETE" }).catch(() => null);
+    if (id === convStore.get()) pick("");
+    void list.reload();
+  };
+  return (
+    <div className="relative flex items-center gap-1.5">
+      <button onClick={() => { setOpen((o) => !o); if (!open) void list.reload(); }} className="flex max-w-[220px] items-center gap-1.5 rounded-[10px] border border-line bg-white px-2.5 py-1.5 text-[12px] text-ink hover:border-blue-300" title="Your chats">
+        <span className="truncate">{title}</span><ChevronDown className="size-3.5 shrink-0 text-muted" />
+      </button>
+      <button onClick={() => pick("")} className="flex items-center gap-1 rounded-[10px] border border-line bg-white px-2.5 py-1.5 text-[12px] text-ink hover:border-blue-300" title="Start a new chat">
+        <MessageSquarePlus className="size-3.5" />New chat
+      </button>
+      {open && (
+        <div className="absolute right-0 top-9 z-40 max-h-[360px] w-[300px] overflow-y-auto rounded-[10px] border border-line bg-white p-1.5 shadow-xl">
+          {chats.length === 0 && <p className="px-2 py-3 text-[12px] text-muted">No saved chats yet.</p>}
+          {chats.map((c) => (
+            <div key={c.id} className={cx("group flex items-center gap-1 rounded-[8px] px-2 py-1.5 hover:bg-slate-50", c.id === current && "bg-blue-50")}>
+              <button onClick={() => pick(c.id)} className="min-w-0 flex-1 text-left">
+                <span className="block truncate text-[12.5px] text-ink">{c.title}</span>
+                <span className="block text-[10.5px] text-muted">{timeAgo(c.updated)} · {c.turns} messages</span>
+              </button>
+              <button onClick={() => void remove(c.id)} className="grid size-7 place-items-center rounded-[8px] text-muted opacity-60 hover:bg-rose-50 hover:text-rose-600 group-hover:opacity-100" aria-label="Delete chat" title="Delete chat"><Trash2 className="size-3.5" /></button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ---------------------------------- Dock ---------------------------------- */
 
-const PAGE_TOPIC: Record<string, string> = { "/discovery": "Explain discovery", "/leads": "Explain vendors", "/demos": "Explain demo videos" };
+const PAGE_TOPIC: Record<string, string> = { "/discovery": "Explain discovery", "/leads": "Explain vendors", "/demos": "Explain the demo page" };
 
 /** Floating assistant available on every page except Home. */
 export function AssistantDock() {

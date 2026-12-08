@@ -19,7 +19,7 @@ import { phoneKey, readPage, safeUrl } from "../web";
 export type FoundBusiness = {
   place_id: string; name: string; category: string; industry: string; address: string; area: string; phone: string;
   website: string; maps_url: string; rating: number | null; reviews: number | null; description: string; types: string[];
-  source: "google_places" | "osm" | "demo" | "gemini_search"; demo: boolean; email?: string;
+  source: "google_places" | "osm" | "demo" | "gemini_search" | "claude_search"; demo: boolean; email?: string;
   /** Where the information came from (Google Search via Gemini), and the search pages Google cited. */
   source_url?: string; evidence?: string[];
 };
@@ -31,13 +31,20 @@ export type FoundBusiness = {
 export type ContactConfidence = "verified_on_site" | "listing" | "search_only" | "none";
 export type Enrichment = { email: string; phone: string; socials: Record<string, string>; gaps: string[]; score: number; siteOk: boolean; confidence: ContactConfidence; verifiedAt: string | null };
 
-export type DiscoverySource = "google_places" | "osm" | "demo" | "gemini_search";
-/** Google Places if its key is set; else Google Search via Gemini if Gemini is set; else OpenStreetMap. DISCOVERY_SOURCE overrides. */
+export type DiscoverySource = "google_places" | "osm" | "demo" | "gemini_search" | "claude_search";
+/** Is this a web search by an AI (its contacts are unverified until the business's own site shows them)? */
+export const aiSearchSource = (s: string) => s === "gemini_search" || s === "claude_search";
+/**
+ * Google Places if its key is set; else DISCOVERY_SOURCE if set; else Claude web search when Claude
+ * is the chosen AI (AI_PROVIDER=anthropic); else Google Search via Gemini if Gemini is set; else OpenStreetMap.
+ */
 export function discoverySource(): DiscoverySource {
   if (env.placesKey) return "google_places";
   if (env.discoverySource === "demo") return "demo";
   if (env.discoverySource === "osm") return "osm";
   if (env.discoverySource === "gemini_search") return "gemini_search";
+  if (env.discoverySource === "claude_search") return "claude_search";
+  if (ai.chosenProvider() === "anthropic" && ai.claudeConfigured()) return "claude_search";
   return ai.geminiConfigured() ? "gemini_search" : "osm";
 }
 export const SOURCE_LABEL: Record<DiscoverySource, string> = {
@@ -45,6 +52,7 @@ export const SOURCE_LABEL: Record<DiscoverySource, string> = {
   osm: "OpenStreetMap (free)",
   demo: "Sample businesses",
   gemini_search: "Google Search via Gemini (free tier)",
+  claude_search: "Web search via Claude (paid, from the AI budget)",
 };
 
 /** One page (≤20) of results. Returns the token for the next page, if any. */
@@ -53,6 +61,7 @@ export async function searchPage(textQuery: string, category: string, pageSize: 
   if (src === "demo") return { items: pageToken ? [] : demoBusinesses(category, textQuery, pageSize) };
   if (src === "osm") return osmPage(textQuery, category, pageSize, pageToken);
   if (src === "gemini_search") return { items: pageToken ? [] : await ai.geminiSearch(textQuery, category, pageSize) };
+  if (src === "claude_search") return { items: pageToken ? [] : await ai.claudeSearch(textQuery, category, pageSize) };
   return googlePage(textQuery, category, pageSize, pageToken);
 }
 
@@ -245,7 +254,7 @@ export async function enrich(b: FoundBusiness): Promise<Enrichment> {
   // Contact confidence: did the business's own website confirm what the listing or search said?
   const phoneOnSite = Boolean(b.phone) && sitePhones.some((p) => phoneKey(p) === phoneKey(b.phone));
   let phone = b.phone;
-  if (!phone && sitePhones.length && b.source === "gemini_search") phone = sitePhones[0];
+  if (!phone && sitePhones.length && aiSearchSource(b.source)) phone = sitePhones[0];
   const searchEmailOnSite = Boolean(b.email) && siteEmails.includes(String(b.email).toLowerCase());
   // The business published this address on its public listing (OpenStreetMap) or it was in search results.
   if (!email && b.email && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(b.email)) email = b.email;
@@ -253,7 +262,7 @@ export async function enrich(b: FoundBusiness): Promise<Enrichment> {
   let confidence: ContactConfidence = "none";
   if (b.demo) confidence = "none";
   else if (emailFromSite || phoneOnSite || searchEmailOnSite || (phone && phone !== b.phone)) confidence = "verified_on_site";
-  else if (b.source === "gemini_search" && (email || phone)) confidence = "search_only";
+  else if (aiSearchSource(b.source) && (email || phone)) confidence = "search_only";
   else if (email || phone) confidence = "listing";
   const gaps: string[] = [];
   let score = 30;

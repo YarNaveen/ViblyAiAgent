@@ -6,12 +6,23 @@ import type { AiProvider, ChatItem, ProviderTurn, StopReason, StructuredRequest,
 /**
  * Claude via the official Anthropic TypeScript SDK. The key is read on the server from
  * ANTHROPIC_API_KEY (or ANTHROPIC_AUTH_TOKEN) by the SDK itself and never leaves the server.
+ *
+ *  - main model (agent turns, drafts): ANTHROPIC_MODEL, default claude-opus-5-5
+ *  - fast model (classification, research, reply triage): ANTHROPIC_FAST_MODEL, default claude-haiku-5-5
+ *  - web search model (business discovery): ANTHROPIC_SEARCH_MODEL, default claude-sonnet-5-5
+ * Claude is paid: it runs only while the owner's monthly AI budget has money left.
  */
+export const claudeFastModel = () => process.env.ANTHROPIC_FAST_MODEL?.trim() || "claude-haiku-5-5";
+export const claudeSearchModel = () => process.env.ANTHROPIC_SEARCH_MODEL?.trim() || "claude-sonnet-5-5";
+/** Web search is billed per search on top of tokens: $10 per 1,000 searches. */
+export const WEB_SEARCH_USD = 0.01;
 type Msg = Anthropic.Messages.MessageParam;
 type Block = Anthropic.Messages.ContentBlockParam;
 
 let client: Anthropic | null = null;
 const sdk = () => (client ??= new Anthropic({ maxRetries: 2, timeout: 120_000 }));
+/** The shared client (server only), e.g. for the free models.list health check. */
+export const anthropicSdk = () => sdk();
 /** Test hook: replace the SDK client with a fake. */
 export function setAnthropicClient(c: Anthropic | null) {
   client = c;
@@ -48,8 +59,8 @@ export const anthropicProvider: AiProvider = {
   free: () => false,
   configured: () => Boolean(process.env.ANTHROPIC_API_KEY?.trim() || process.env.ANTHROPIC_AUTH_TOKEN?.trim()),
   missing: () => "ANTHROPIC_API_KEY is not set on the server. Create a key in the Anthropic Console (console.anthropic.com, prepaid API credits; a claude.ai subscription does not include API use) and put it in .env.local.",
-  costUsd(u) {
-    const p = MODEL_PRICES[env.anthropicModel] || MODEL_PRICES["claude-opus-5-5"];
+  costUsd(u, model) {
+    const p = MODEL_PRICES[model || env.anthropicModel] || MODEL_PRICES[env.anthropicModel] || MODEL_PRICES["claude-opus-5-5"];
     // Cache writes (5-minute) cost 1.25x input; cache reads a model-specific fraction of input.
     return (u.inputTokens * p.input + u.cacheWriteTokens * p.input * 1.25 + u.cacheReadTokens * p.input * p.cacheRead + u.outputTokens * p.output) / 1_000_000;
   },
@@ -78,16 +89,53 @@ export const anthropicProvider: AiProvider = {
   },
 
   async structured<T>(req: StructuredRequest) {
-    const res = await sdk().messages.create({
-      model: env.anthropicModel,
+    const fast = req.tier === "fast";
+    const res = await withBackoff("Claude", () => sdk().messages.create({
+      model: fast ? claudeFastModel() : env.anthropicModel,
       max_tokens: req.maxTokens ?? 16000,
       system: [{ type: "text", text: req.system, cache_control: { type: "ephemeral" } }],
       messages: req.messages.map((m) => ({ role: m.role, content: m.content })),
-      output_config: { effort: req.effort ?? "medium", format: { type: "json_schema", schema: req.schema } },
-    }, { signal: req.signal });
+      output_config: fast ? { format: { type: "json_schema", schema: req.schema } } : { effort: req.effort ?? "medium", format: { type: "json_schema", schema: req.schema } },
+    }, { signal: req.signal }), { signal: req.signal, attempts: 1 });
     if (res.stop_reason === "refusal") throw new Error("The AI declined this request. Please rephrase it.");
     if (res.stop_reason === "max_tokens") throw new Error("The AI response was too long. Please try a shorter request.");
     const text = res.content.filter((b): b is Anthropic.Messages.TextBlock => b.type === "text").map((b) => b.text).join("");
     return { data: JSON.parse(text) as T, usage: usageOf(res.usage), model: res.model };
   },
 };
+
+export type WebSource = { uri: string; title: string };
+
+/**
+ * One answer researched with Claude's web search tool (used by business discovery). Returns the
+ * text, the web pages Claude's searches returned, token usage and the number of searches (billed
+ * separately). Handles "pause_turn" (a long server-side search loop) by continuing the turn.
+ */
+export async function claudeWebSearch(prompt: string, opts: { system?: string; maxSearches?: number; signal?: AbortSignal } = {}) {
+  const model = claudeSearchModel();
+  const messages: Msg[] = [{ role: "user", content: prompt }];
+  const usage: Usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
+  const sources = new Map<string, string>();
+  let searches = 0;
+  let text = "";
+  for (let i = 0; i < 4; i++) {
+    const res = await withBackoff("Claude", () => sdk().messages.create({
+      model,
+      max_tokens: 8000,
+      system: opts.system,
+      output_config: { effort: "low" },
+      tools: [{ type: "web_search_20260318", name: "web_search", max_uses: opts.maxSearches ?? 5, user_location: { type: "approximate", country: "IN" } }],
+      messages,
+    }, { signal: opts.signal }), { signal: opts.signal, attempts: 1 });
+    const u = usageOf(res.usage);
+    usage.inputTokens += u.inputTokens; usage.outputTokens += u.outputTokens; usage.cacheReadTokens += u.cacheReadTokens; usage.cacheWriteTokens += u.cacheWriteTokens;
+    searches += res.usage.server_tool_use?.web_search_requests ?? 0;
+    for (const b of res.content) {
+      if (b.type === "web_search_tool_result" && Array.isArray(b.content)) for (const r of b.content) sources.set(r.url, r.title);
+    }
+    text = res.content.filter((b): b is Anthropic.Messages.TextBlock => b.type === "text").map((b) => b.text).join("");
+    if (res.stop_reason !== "pause_turn") break;
+    messages.push({ role: "assistant", content: res.content as unknown as Block[] });
+  }
+  return { text, sources: [...sources].map(([uri, title]) => ({ uri, title })), usage, searches, model };
+}

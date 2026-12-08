@@ -54,6 +54,8 @@ export type AiStatus = {
   provider: string; providerLabel: string; model: string;
   configured: boolean; free: boolean; fallbacks: { id: string; label: string; model: string }[];
   budgetUsd: number; spentUsd: number; requestsToday: number; dailyCap: number;
+  /** The chosen (paid) provider, when it is waiting for budget and a free one runs instead. */
+  paused?: { id: string; label: string; reason: string };
   /** One plain sentence for the UI. */
   message: string;
 };
@@ -69,6 +71,18 @@ export async function aiStatus(): Promise<AiStatus> {
   if (!p.configured()) return { ...base, state: "not_configured", message: `AI provider not configured. ${p.missing()}` };
   if (requestsToday >= dailyCap) return { ...base, state: "budget_used", message: `Today's AI request cap (${dailyCap}) is used up. AI is paused until tomorrow (UTC) or until AI_DAILY_REQUEST_CAP is raised.` };
   if (p.free()) return { ...base, state: "ready", message: `${p.label} (${p.model}) is on, free tier. ${requestsToday} of ${dailyCap} requests used today.${fb}` };
+  // A paid primary without budget never runs; a free fallback (if any) runs instead, and the UI says so.
+  const why = budgetUsd <= 0 ? "the monthly AI budget is $0" : spentUsd >= budgetUsd ? `this month's budget ($${budgetUsd}) is used up` : "";
+  const free = why ? chain.slice(1).find((x) => x.configured() && x.free()) : undefined;
+  if (why && free) {
+    const rest = chain.slice(1).filter((x) => x !== free && x.free());
+    return {
+      ...base, provider: free.id, providerLabel: free.label, model: free.model, free: true, state: "ready",
+      fallbacks: rest.map((x) => ({ id: x.id, label: x.label, model: x.model })),
+      paused: { id: p.id, label: p.label, reason: why },
+      message: `${p.label} is connected but paused: ${why}. Using ${free.label} (${free.model}, free tier) meanwhile; set a monthly budget in Settings to switch to ${p.label}.`,
+    };
+  }
   if (budgetUsd <= 0) return { ...base, state: "no_budget", message: `${p.label} is connected, but the monthly AI budget is $0, so no AI calls are made. The owner can set a budget in Settings.` };
   if (spentUsd >= budgetUsd) return { ...base, state: "budget_used", message: `This month's AI budget ($${budgetUsd}) is used up. AI is paused until next month or until the owner raises the budget.` };
   return { ...base, state: "ready", message: `${p.label} (${p.model}) is on. $${spentUsd.toFixed(2)} of $${budgetUsd} used this month.${fb}` };
@@ -104,7 +118,7 @@ export async function aiTurn(req: TurnRequest, ref: string, events?: TurnEvents)
   let lastErr: unknown;
   for (let i = 0; i < chain.length; i++) {
     const p = chain[i];
-    if (i > 0 && !(await usable(p))) continue;
+    if (!(await usable(p))) continue; // paid providers run only with budget left
     try {
       const r = await p.turn(req, ev);
       await recordAiUsage(r.usage, ref, p, r.model);
@@ -120,7 +134,7 @@ export async function aiTurn(req: TurnRequest, ref: string, events?: TurnEvents)
       console.warn("[ai]", e.message);
     }
   }
-  throw lastErr instanceof AiBusyError ? new AiUnavailableError(`${lastErr.message}. No other AI provider is available right now; please try again in a minute.`) : lastErr;
+  throw lastErr instanceof AiBusyError ? new AiUnavailableError(`${lastErr.message}. No other AI provider is available right now; please try again in a minute.`) : lastErr ?? new AiUnavailableError("No AI provider can run right now (check keys and the budget in Settings).");
 }
 
 /** One structured (JSON) answer with the same limits and fallback rules. */
@@ -130,7 +144,7 @@ export async function aiStructured<T>(req: StructuredRequest, ref: string) {
   let lastErr: unknown;
   for (let i = 0; i < chain.length; i++) {
     const p = chain[i];
-    if (i > 0 && !(await usable(p))) continue;
+    if (!(await usable(p))) continue; // paid providers run only with budget left
     try {
       const r = await p.structured<T>(req);
       await recordAiUsage(r.usage, ref, p, r.model);
@@ -141,5 +155,5 @@ export async function aiStructured<T>(req: StructuredRequest, ref: string) {
       console.warn("[ai]", e.message);
     }
   }
-  throw lastErr instanceof AiBusyError ? new AiUnavailableError(`${lastErr.message}. No other AI provider is available right now; please try again in a minute.`) : lastErr;
+  throw lastErr instanceof AiBusyError ? new AiUnavailableError(`${lastErr.message}. No other AI provider is available right now; please try again in a minute.`) : lastErr ?? new AiUnavailableError("No AI provider can run right now (check keys and the budget in Settings).");
 }

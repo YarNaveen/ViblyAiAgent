@@ -139,13 +139,40 @@ describe("agent runtime", () => {
     expect((await rt.resumeRun(user, r.runId, "http://x")).reply).toBe("Back now.");
   });
 
-  it("stops when the AI budget is used up", async () => {
+  it("stops when the AI budget is used up and no free provider is configured", async () => {
+    const ai = await import("@/lib/ai");
     const user = await helpers.makeUser("owner");
+    ai.setTestProvider([fake]);
     await flags.setAiBudgetUsd(0.000001);
-    const r = await rt.startAgent(user, "hi", conv(), "http://x");
-    expect(r.status).toBe("failed");
-    expect(r.reply).toMatch(/budget/);
-    await flags.setAiBudgetUsd(5);
+    try {
+      const r = await rt.startAgent(user, "hi", conv(), "http://x");
+      expect(r.status).toBe("failed");
+      expect(r.reply).toMatch(/budget/);
+    } finally {
+      await flags.setAiBudgetUsd(5);
+      ai.setTestProvider([fake, backup.provider]);
+    }
+  });
+
+  it("a paid primary without budget is paused and the free provider answers (nothing is charged)", async () => {
+    const ai = await import("@/lib/ai");
+    const user = await helpers.makeUser("owner");
+    await flags.setAiBudgetUsd(0);
+    try {
+      const st = await ai.aiStatus();
+      expect(st.state).toBe("ready");
+      expect(st.provider).toBe("backup");
+      expect(st.paused?.id).toBe("fake");
+      expect(st.message).toMatch(/paused/);
+      const before = seen.length;
+      backup.script.push({ text: "Free answer." });
+      const r = await rt.startAgent(user, "hi", conv(), "http://x");
+      expect(r.status).toBe("done");
+      expect(r.reply).toBe("Free answer.");
+      expect(seen.length).toBe(before); // the paid fake was never called
+    } finally {
+      await flags.setAiBudgetUsd(5);
+    }
   });
 
   it("a person can't cancel someone else's task", async () => {

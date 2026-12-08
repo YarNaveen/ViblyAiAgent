@@ -19,7 +19,7 @@ export function monthStart(d = new Date()) {
 }
 /** Recorded Claude spend since the start of this month (UTC). */
 export async function aiSpentThisMonth() {
-  const r = await get<{ s: number | null }>("SELECT SUM(usd) s FROM cost_ledger WHERE unit = 'tokens' AND created_at >= ?", monthStart());
+  const r = await get<{ s: number | null }>("SELECT SUM(usd) s FROM cost_ledger WHERE unit IN ('tokens', 'web_search') AND created_at >= ?", monthStart());
   return Number(r?.s ?? 0);
 }
 

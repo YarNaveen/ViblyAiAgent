@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { all, audit, get, insert, now, parseJson, uid, update } from "./db";
-import { discoverySource, enrich, searchPage, type Enrichment, type FoundBusiness } from "./outreach/find";
+import { aiSearchSource, discoverySource, enrich, searchPage, type Enrichment, type FoundBusiness } from "./outreach/find";
 
 /**
  * AI Business Discovery Engine: saved search jobs (location + categories + filters) that run in
@@ -109,7 +109,7 @@ async function runUnit(job: DiscoveryJob) {
       counts.found++;
       if (await get("SELECT id FROM leads WHERE place_id = ?", b.place_id)) { counts.skipped++; continue; }
       if (!passesBasic(b, f)) { counts.filtered++; continue; }
-      const e: Enrichment = await enrich(b).catch((): Enrichment => ({ email: "", phone: b.phone, socials: {}, gaps: [], score: 30, siteOk: false, confidence: b.source === "gemini_search" && b.phone ? "search_only" : b.phone ? "listing" : "none", verifiedAt: null }));
+      const e: Enrichment = await enrich(b).catch((): Enrichment => ({ email: "", phone: b.phone, socials: {}, gaps: [], score: 30, siteOk: false, confidence: aiSearchSource(b.source) && b.phone ? "search_only" : b.phone ? "listing" : "none", verifiedAt: null }));
       const hasSocial = Boolean(e.socials.instagram || e.socials.facebook || e.socials.youtube);
       if ((f.social === "has" && !hasSocial) || (f.social === "none" && hasSocial)) { counts.filtered++; continue; }
       await insertDiscoveredLead(b, e, job, category);

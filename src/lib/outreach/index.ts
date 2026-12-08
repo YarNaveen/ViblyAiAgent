@@ -3,7 +3,7 @@ import { env } from "../config";
 import { all, audit, count, get, getSetting, insert, now, parseJson, run, uid, update } from "../db";
 import { sendingEnabled } from "../flags";
 import { emailConfigured, normalizePhone, sendEmail, sendWhatsAppText, type SendResult } from "../channels";
-import { findBusinesses, enrich, discoverySource, type Enrichment } from "./find";
+import { findBusinesses, enrich, discoverySource, aiSearchSource, type Enrichment } from "./find";
 import { decideReply, draftFollowup, draftOutreach, type LeadFacts } from "./agent";
 
 /**
@@ -72,7 +72,7 @@ export async function runSearch(userId: string, query: string, location: string,
   // Enrich a few at a time: each one may fetch the business's website.
   for (let i = 0; i < fresh.length; i += 5) {
     const batch = fresh.slice(i, i + 5);
-    const enriched = await Promise.all(batch.map((b) => enrich(b).catch((): Enrichment => ({ email: "", phone: b.phone, socials: {}, gaps: [], score: 30, siteOk: false, confidence: b.phone ? (b.source === "gemini_search" ? "search_only" : "listing") : "none", verifiedAt: null }))));
+    const enriched = await Promise.all(batch.map((b) => enrich(b).catch((): Enrichment => ({ email: "", phone: b.phone, socials: {}, gaps: [], score: 30, siteOk: false, confidence: b.phone ? (aiSearchSource(b.source) ? "search_only" : "listing") : "none", verifiedAt: null }))));
     for (const [k, b] of batch.entries()) {
       const e = enriched[k];
       const t = now();

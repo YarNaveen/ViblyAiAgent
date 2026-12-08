@@ -228,3 +228,11 @@ A payment gateway such as Razorpay or Stripe, in test mode first.
 **Still open.**
 - Resend has no verified sending domain and `OUTREACH_FROM` is unset, so email stays held. The sending switch stays off.
 - WhatsApp Cloud API is not configured.
+
+## Claude as the primary AI (2026-12-08)
+
+- `AI_PROVIDER=anthropic`: agent chat and drafts on `claude-opus-5-5`, fast structured work on `claude-haiku-5-5`, business discovery by Claude web search on `claude-sonnet-5-5` (`claude_search`).
+- Claude is paid. It runs only while the monthly AI budget (Settings) has money left. At $0 it is shown as "connected but paused", and the free Gemini/Groq chain answers instead. Claude discovery refuses with a clear message and makes no call.
+- Web-search fees ($0.01 per search) are recorded in `cost_ledger` (`unit = web_search`) and count toward the monthly budget. A `start_discovery` that uses Claude needs a person's approval.
+- Voice input stays on Groq Whisper, because Claude has no speech-to-text. Email sending still needs a verified Resend domain and `OUTREACH_FROM`.
+- Measured live: an Opus agent turn costs about $0.002 for a short tool step. A Haiku classification costs about $0.00003. A web-search run (2 searches, 3 businesses) cost $0.111.

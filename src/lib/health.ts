@@ -2,10 +2,11 @@ import { AiBusyError, aiStatus } from "./ai";
 import { GROUNDING_QUOTA } from "./outreach/gemini-search";
 import { geminiGroundedSearch, geminiModel, geminiProvider } from "./ai/gemini";
 import { groqModel, groqProvider, groqSdk, groqWhisperModel } from "./ai/groq";
+import { anthropicProvider, anthropicSdk, claudeFastModel, claudeSearchModel } from "./ai/anthropic";
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { env } from "./config";
 import { emailConfigured, whatsappConfigured } from "./channels";
-import { sendingEnabled } from "./flags";
+import { aiBudgetUsd, aiSpentThisMonth, sendingEnabled } from "./flags";
 import { discoverySource, SOURCE_LABEL } from "./outreach/find";
 
 /**
@@ -41,6 +42,24 @@ async function checkGemini(now: string): Promise<Health> {
   } catch (e) {
     const busy = [429, 503, 529].includes(Number((e as { status?: number })?.status));
     return { ...base, state: busy ? "warn" : "error", detail: `${geminiModel()}: ${msg(e)}` };
+  }
+}
+
+async function checkClaude(now: string): Promise<Health | null> {
+  const base = { key: "claude", label: "Claude brain", checkedAt: now };
+  if (!anthropicProvider.configured()) return null;
+  try {
+    // models.list is free: it proves the key works and the chosen models exist, without spending tokens.
+    const ids = new Set<string>();
+    for await (const m of anthropicSdk().models.list({ limit: 100 })) ids.add(m.id);
+    const missing = [anthropicProvider.model, claudeFastModel(), claudeSearchModel()].filter((m) => !ids.has(m));
+    if (missing.length) return { ...base, state: "error", detail: `Not offered on this Anthropic account: ${missing.join(", ")} (set ANTHROPIC_MODEL / ANTHROPIC_FAST_MODEL / ANTHROPIC_SEARCH_MODEL)` };
+    const [budget, spent] = await Promise.all([aiBudgetUsd(), aiSpentThisMonth()]);
+    if (budget <= 0) return { ...base, state: "warn", detail: `Key works (${anthropicProvider.model}); paused because the monthly AI budget is $0` };
+    if (spent >= budget) return { ...base, state: "warn", detail: `Key works; paused because this month's budget ($${budget}) is used up` };
+    return { ...base, state: "ok", detail: `${anthropicProvider.model} available; $${spent.toFixed(2)} of $${budget} used this month` };
+  } catch (e) {
+    return { ...base, state: "error", detail: `Claude: ${msg(e)}` };
   }
 }
 
@@ -103,7 +122,7 @@ async function groundingProbe() {
   return grounding;
 }
 
-async function checkDiscovery(now: string, gemini: Health): Promise<Health> {
+async function checkDiscovery(now: string, gemini: Health, claude: Health | null): Promise<Health> {
   const base = { key: "discovery", label: "Business discovery", checkedAt: now };
   const src = discoverySource();
   if (src === "demo") return { ...base, state: "warn", detail: "Sample businesses only (DISCOVERY_SOURCE=demo)" };
@@ -114,6 +133,11 @@ async function checkDiscovery(now: string, gemini: Health): Promise<Health> {
     if (!g.ok) return { ...base, state: "error", detail: g.detail };
     return { ...base, state: ai.state === "ready" ? "ok" : "warn", detail: ai.state === "ready" ? `${SOURCE_LABEL[src]}; contacts are verified on each business's own website` : ai.message };
   }
+  if (src === "claude_search") {
+    if (!claude) return { ...base, state: "error", detail: "Claude web search needs ANTHROPIC_API_KEY" };
+    if (claude.state !== "ok") return { ...base, state: claude.state === "warn" ? "warn" : "error", detail: `${SOURCE_LABEL[src]}: ${claude.detail}` };
+    return { ...base, state: "ok", detail: `${SOURCE_LABEL[src]}, about $0.10-0.25 per search run; contacts are verified on each business's own website` };
+  }
   if (src === "osm") return { ...base, state: "warn", detail: "OpenStreetMap (free); its public servers are often overloaded" };
   return { ...base, state: "ok", detail: SOURCE_LABEL[src] };
 }
@@ -121,8 +145,8 @@ async function checkDiscovery(now: string, gemini: Health): Promise<Health> {
 export async function healthChecks(force = false): Promise<Health[]> {
   if (!force && cache && Date.now() - cache.at < TTL) return cache.items;
   const now = new Date().toISOString();
-  const [gemini, groq, email] = await Promise.all([checkGemini(now), checkGroq(now), checkEmail(now)]);
-  const items = [gemini, ...groq, await checkDiscovery(now, gemini), email, checkWhatsApp(now)];
+  const [claude, gemini, groq, email] = await Promise.all([checkClaude(now), checkGemini(now), checkGroq(now), checkEmail(now)]);
+  const items = [...(claude ? [claude] : []), gemini, ...groq, await checkDiscovery(now, gemini, claude), email, checkWhatsApp(now)];
   if (!emailConfigured() && email.state === "ok") email.state = "warn";
   cache = { at: Date.now(), items };
   return items;

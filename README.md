@@ -43,3 +43,11 @@ Upload your best promo videos on **Demo videos**. Each vendor's page shows up to
 - Every email has your company, address and an unsubscribe link (plus one-click unsubscribe). Unsubscribed addresses are never emailed again.
 - First-contact emails are capped per day. Nothing is sent without your approval.
 - Vendors with no public email are marked for manual contact: you can open the message in WhatsApp and send it yourself. The app never sends automated WhatsApp messages to people who have not opted in.
+
+## Deploy (hosted dev link)
+
+The app keeps its data in a SQLite file, so it needs a host with a persistent disk. `render.yaml` sets this up on Render:
+
+1. Render dashboard → **New → Blueprint** → choose this repo.
+2. Fill in `PUBLIC_BASE_URL` (the `onrender.com` address Render gives you) and any API keys you have. Missing keys run in demo mode.
+3. After the first deploy, open the Render shell and run `npm run seed:demos` to add the demo videos to the library.

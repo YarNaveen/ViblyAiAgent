@@ -5,7 +5,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 
 const root = process.argv[2] || process.cwd();
-const db = new DatabaseSync(path.join(root, "data", "outreach.db"));
+const db = new DatabaseSync(path.join(process.env.DATA_DIR || path.join(root, "data"), "outreach.db"));
 const V = [
   ["1019-142621240_medium.mp4", "Fresh fruit bowl", "restaurant"],
   ["108420-680178323_medium.mp4", "Desert dunes", "general"],

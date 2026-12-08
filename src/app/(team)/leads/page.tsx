@@ -34,7 +34,7 @@ type Report = {
   facts: { statement: string; status: Status; source: string }[];
 };
 type Research = { id: string; status: string; engine: string; error: string | null; created_at: string; finished_at: string | null; report: Report | null; sources: { label: string; url: string; kind: string; fetchedAt: string | null }[] } | null;
-type Detail = { research: Research; lead: LeadRow; messages: Msg[]; details: (Record<string, unknown> & { products?: { name: string; price: string; description: string }[] }) | null; links: { sample: string; join: string } };
+type Detail = { research: Research; lead: LeadRow; messages: Msg[]; details: (Record<string, unknown> & { products?: { name: string; price: string; description: string }[] }) | null; links: { sample: string; join: string; waTo?: string; websites?: string; test?: { email: string; phone: string } | null } };
 
 const TABS: { id: string; label: string }[] = [
   { id: "", label: "All" }, { id: "attention", label: "Needs you" }, { id: "new", label: "New" }, { id: "drafted", label: "Drafted" }, { id: "contacted", label: "Contacted" },
@@ -315,9 +315,14 @@ function LeadDrawer({ id, onClose, onChanged, emailOn, inline }: { id: string; o
   const l = d.data?.lead;
   const draft = d.data?.messages.filter((m) => m.direction === "out" && (m.status === "draft" || m.status === "failed")).at(-1);
   const thread = d.data?.messages.filter((m) => m.status === "sent" || m.status === "received") || [];
-  const withLink = (t: string) => t.replaceAll("{{SAMPLE_LINK}}", d.data?.links.sample || "");
-  const waNum = (l?.phone || "").replace(/[^\d]/g, "").replace(/^0+/, "");
-  const wa = waNum ? `https://wa.me/${waNum.length === 10 ? "91" + waNum : waNum}?text=${encodeURIComponent(withLink(draft?.body || ""))}` : "";
+  const sites = d.data?.links.websites || "";
+  const withLink = (t: string) => {
+    const s = t.replaceAll("{{SAMPLE_LINK}}", d.data?.links.sample || "");
+    return !sites ? s : s.includes("{{WEBSITES}}") ? s.replaceAll("{{WEBSITES}}", sites) : s.includes("/work/") ? s : `${s}\n\n${sites}`;
+  };
+  const waNum = d.data?.links.waTo || "";
+  const wa = waNum ? `https://wa.me/${waNum}?text=${encodeURIComponent(withLink(draft?.body || ""))}` : "";
+  const test = d.data?.links.test;
 
   const statusSelect = l && (
     <Select className="h-8 rounded-[10px] text-[12.5px]" value={l.status} onChange={(e) => void run("status", () => api(`/api/leads/${id}`, { method: "PATCH", body: { status: e.target.value } }))}>
@@ -388,11 +393,12 @@ function LeadDrawer({ id, onClose, onChanged, emailOn, inline }: { id: string; o
                       {draft.channel === "email" && l.email && draft.body && (
                         <Button size="sm" loading={busy === "approve"} icon={<Send className="size-3.5" />} onClick={() => void run("approve", () => api("/api/leads/approve", { body: { messageIds: [draft.id] } }).then((r) => toast((r as { note?: string }).note || "Sent", "ok")))}>Approve & send</Button>
                       )}
-                      {draft.channel === "manual" && wa && <a href={wa} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-[10px] bg-[#25d366] px-3.5 text-xs font-medium text-white"><MessageCircle className="size-3.5" />Open in WhatsApp</a>}
+                      {wa && <a href={wa} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-[10px] bg-[#25d366] px-3.5 text-xs font-medium text-white"><MessageCircle className="size-3.5" />Open in WhatsApp</a>}
                       {draft.channel === "manual" && <Button size="sm" variant="secondary" loading={busy === "manual"} icon={<Check className="size-3.5" />} onClick={() => void run("manual", () => api(`/api/leads/messages/${draft.id}`, { method: "POST" }), "Marked as sent")}>I sent it</Button>}
                       <Button size="sm" variant="secondary" onClick={() => setEdit({ subject: draft.subject, body: draft.body })}>Edit</Button>
                       <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} loading={busy === "discard"} onClick={() => void run("discard", () => api(`/api/leads/messages/${draft.id}`, { method: "DELETE" }))}>Discard</Button>
                     </div>
+                    {test && <p className="mt-2 rounded-[10px] bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">Test mode: email goes to {test.email || "(no test email set)"} and WhatsApp opens {test.phone || "(no test number set)"}, not this business.</p>}
                     {draft.channel === "manual" && <p className="mt-2 text-xs text-muted">No public email. Send this yourself from your phone; automatic WhatsApp messages to people who haven&apos;t opted in are against WhatsApp rules.</p>}
                   </>
                 )}

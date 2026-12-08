@@ -1,6 +1,7 @@
 import Groq from "groq-sdk";
 import { MODEL_PRICES } from "../config";
 import { withBackoff } from "./retry";
+import { envModels, tryModels } from "./fallback";
 import { AiBusyError, cleanSchema, emptyUsage, parseJsonText, type AiProvider, type ChatItem, type ProviderTurn, type StopReason, type StructuredRequest, type ToolCall, type TurnEvents, type TurnRequest, type Usage } from "./types";
 
 /**
@@ -52,7 +53,18 @@ export function toGroqMessages(system: string, items: ChatItem[]): Msg[] {
 function usageOf(u: { prompt_tokens?: number; completion_tokens?: number } | null | undefined): Usage {
   return u ? { inputTokens: u.prompt_tokens ?? 0, outputTokens: u.completion_tokens ?? 0, cacheReadTokens: 0, cacheWriteTokens: 0 } : emptyUsage();
 }
-const reasoning = (model: string, effort?: string) => (/gpt-oss/.test(model) ? { reasoning_effort: (effort || "medium") as "low" | "medium" | "high" } : {});
+const reasoning = (model: string, effort?: string) =>
+  /gpt-oss/.test(model) ? { reasoning_effort: (effort || "medium") as "low" | "medium" | "high" }
+  : /qwen/.test(model) ? { reasoning_format: "hidden" as const } : {};
+
+/**
+ * Each Groq model has its own free limits (gpt-oss-120b: 8K tokens a minute), so a busy or
+ * exhausted model hands over to the next one.
+ */
+const groqChat = () => [groqModel(), ...envModels("GROQ_FALLBACK_MODELS", ["openai/gpt-oss-20b", "qwen/qwen3.8-27b"])];
+const groqFast = () => [groqFastModel(), ...envModels("GROQ_FALLBACK_MODELS", ["openai/gpt-oss-20b", "qwen/qwen3.8-27b"]), groqModel()];
+/** Groq counts the requested output size against the per-minute limit, so ask for no more than needed. */
+const CHAT_MAX_TOKENS = Number(process.env.GROQ_MAX_TOKENS) || 2048;
 
 export const groqProvider: AiProvider = {
   id: "groq",
@@ -67,13 +79,22 @@ export const groqProvider: AiProvider = {
     return (u.inputTokens * p.input + u.outputTokens * p.output) / 1_000_000;
   },
 
-  async turn(req: TurnRequest, events?: TurnEvents): Promise<ProviderTurn> {
-    const model = groqModel();
+  turn(req: TurnRequest, events?: TurnEvents): Promise<ProviderTurn> {
+    return tryModels(groqChat(), (model) => groqTurn(model, req, events), req.signal);
+  },
+
+  structured<T>(req: StructuredRequest) {
+    return tryModels(req.tier === "fast" ? groqFast() : groqChat(), (model) => groqStructured<T>(model, req), req.signal);
+  },
+};
+
+async function groqTurn(model: string, req: TurnRequest, events?: TurnEvents): Promise<ProviderTurn> {
+  {
     const stream = await withBackoff("Groq", () => groqSdk().chat.completions.create({
       model,
       messages: toGroqMessages(req.system, req.messages),
       ...(req.tools.length ? { tools: req.tools.map((t) => ({ type: "function" as const, function: { name: t.name, description: t.description, parameters: cleanSchema(t.jsonSchema) } })), tool_choice: "auto" as const } : {}),
-      max_completion_tokens: req.maxTokens ?? 8192,
+      max_completion_tokens: Math.min(req.maxTokens ?? CHAT_MAX_TOKENS, 8192),
       ...reasoning(model, req.effort),
       stream: true,
     }, { signal: req.signal }), { signal: req.signal, maxWaitSec: 20 });
@@ -104,10 +125,11 @@ export const groqProvider: AiProvider = {
     });
     const stopReason: StopReason = toolCalls.length ? "tool_use" : finish === "length" ? "max_tokens" : finish === "content_filter" ? "refusal" : "end";
     return { text: text.trim(), toolCalls, stopReason, usage, model };
-  },
+  }
+}
 
-  async structured<T>(req: StructuredRequest) {
-    const model = req.tier === "fast" ? groqFastModel() : groqModel();
+async function groqStructured<T>(model: string, req: StructuredRequest) {
+  {
     const res = await withBackoff("Groq", () => groqSdk().chat.completions.create({
       model,
       messages: [{ role: "system", content: req.system }, ...req.messages.map((m) => ({ role: m.role, content: m.content }) as Msg)],
@@ -118,8 +140,8 @@ export const groqProvider: AiProvider = {
     const c = res.choices[0];
     if (c?.finish_reason === "length") throw new Error("The AI response was too long. Please try a shorter request.");
     return { data: parseJsonText<T>(c?.message?.content ?? ""), usage: usageOf(res.usage), model };
-  },
-};
+  }
+}
 
 /** Speech to text with Groq Whisper. `audio` is the recorded clip; nothing is stored. */
 export async function groqTranscribe(audio: File, opts: { language?: string; signal?: AbortSignal } = {}) {

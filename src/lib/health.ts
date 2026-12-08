@@ -81,6 +81,19 @@ async function checkGroq(now: string): Promise<Health[]> {
 }
 
 async function checkEmail(now: string): Promise<Health> {
+  if (env.smtpUser) {
+    const g = { key: "email", label: "Email (Gmail, free)", checkedAt: now };
+    const test = env.testMode ? ` Test mode: every email goes to ${env.testEmail || "(OUTREACH_TEST_EMAIL not set)"}.` : "";
+    if (!env.smtpPass) return { ...g, state: "warn", detail: `Add a Gmail app password as SMTP_PASS in .env.local to send from ${env.smtpUser}.${test}` };
+    try {
+      const nodemailer = (await import("nodemailer")).default;
+      // Logs in only (no email is sent) to confirm the app password works.
+      await timed(nodemailer.createTransport({ host: env.smtpHost, port: env.smtpPort, secure: env.smtpPort === 465, auth: { user: env.smtpUser, pass: env.smtpPass } }).verify());
+      return { ...g, state: "ok", detail: `Ready to send from ${env.smtpUser} (about 500 a day)${(await sendingEnabled()) ? "" : " (sending switch is off)"}.${test}` };
+    } catch (e) {
+      return { ...g, state: "error", detail: /Invalid login|BadCredentials|535/i.test(msg(e)) ? "Gmail refused the login: check the app password (SMTP_PASS)" : `Gmail: ${msg(e)}` };
+    }
+  }
   const base = { key: "email", label: "Email (Resend)", checkedAt: now };
   if (!env.resendKey) return { ...base, state: "off", detail: "RESEND_API_KEY is not set" };
   try {
@@ -102,7 +115,7 @@ async function checkEmail(now: string): Promise<Health> {
 function checkWhatsApp(now: string): Health {
   const base = { key: "whatsapp", label: "WhatsApp", checkedAt: now };
   if (whatsappConfigured()) return { ...base, state: "ok", detail: "WhatsApp Cloud API configured (replies within 24 h of a customer message)" };
-  if (env.whatsappNumber) return { ...base, state: "warn", detail: "Click-to-chat links only (free); no automatic sending" };
+  if (env.whatsappNumber) return { ...base, state: "ok", detail: `Free click-to-chat: each draft has an "Open in WhatsApp" button you send from your own phone${env.testMode ? ` (test mode: opens ${env.testPhone || "no test number"})` : ""}` };
   return { ...base, state: "off", detail: "Not set up" };
 }
 

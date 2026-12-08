@@ -46,11 +46,13 @@ export const TOOLS: ToolDef[] = [
   }),
   define({
     name: "list_leads", permission: "view", policy: "read",
-    description: "List businesses in the pipeline, best fit first. Use to find candidates to research, draft or review.",
-    schema: z.object({ status: z.enum(["any", "new", "drafted", "contacted", "replied", "interested", "onboarded", "not_interested", "unsubscribed"]).default("any"), research: z.enum(["any", "none", "done"]).default("any"), limit: z.number().int().min(1).max(50).default(20) }),
-    jsonSchema: obj({ status: { type: "string", enum: ["any", "new", "drafted", "contacted", "replied", "interested", "onboarded", "not_interested", "unsubscribed"] }, research: { type: "string", enum: ["any", "none", "done"] }, limit: { type: "integer", description: "1 to 50" } }, []),
-    run: async ({ status, research, limit }) => {
+    description: "List businesses already in the pipeline, best fit first, optionally only one city or category. Use this (not start_discovery) to show, count or look up businesses already found, and to pick candidates to research, draft or review.",
+    schema: z.object({ city: z.string().max(80).default(""), category: z.string().max(60).default(""), status: z.enum(["any", "new", "drafted", "contacted", "replied", "interested", "onboarded", "not_interested", "unsubscribed"]).default("any"), research: z.enum(["any", "none", "done"]).default("any"), limit: z.number().int().min(1).max(50).default(20) }),
+    jsonSchema: obj({ status: { type: "string", enum: ["any", "new", "drafted", "contacted", "replied", "interested", "onboarded", "not_interested", "unsubscribed"] }, research: { type: "string", enum: ["any", "none", "done"] }, limit: { type: "integer", description: "1 to 50" }, city: { type: "string", description: "Optional: only this city or area" }, category: { type: "string", description: "Optional: only this kind of business, e.g. restaurant" } }, []),
+    run: async ({ city, category, status, research, limit }) => {
       const where: string[] = [], args: string[] = [];
+      if (city.trim()) { where.push("(lower(city) LIKE ? OR lower(area) LIKE ? OR lower(address) LIKE ? OR lower(search) LIKE ?)"); const q = `%${city.trim().toLowerCase()}%`; args.push(q, q, q, q); }
+      if (category.trim()) { where.push("(lower(category) LIKE ? OR lower(industry) LIKE ? OR lower(search) LIKE ?)"); const q = `%${category.trim().toLowerCase().replace(/s$/, "")}%`; args.push(q, q, q); }
       if (status !== "any") { where.push("status = ?"); args.push(status); }
       if (research !== "any") { where.push("research_status = ?"); args.push(research); }
       const rows = await all<Lead>(`SELECT * FROM leads ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY score DESC, updated_at DESC LIMIT ${Math.min(50, limit)}`, ...args);
@@ -75,7 +77,7 @@ export const TOOLS: ToolDef[] = [
   }),
   define({
     name: "start_discovery", permission: "discover",
-    description: `Start a discovery job that finds businesses of one category in one place and adds them to the pipeline as "new". It never contacts anyone. Typical categories: ${TARGET_CATEGORIES.join(", ")}.`,
+    description: `Search for NEW businesses not yet in the pipeline (only when the person asks to find, search or discover more). To show businesses already found, use list_leads. Starts a discovery job that finds businesses of one category in one place and adds them to the pipeline as "new". It never contacts anyone. Typical categories: ${TARGET_CATEGORIES.join(", ")}.`,
     schema: z.object({ category: z.string().min(2).max(60), city: z.string().min(2).max(80), state: z.string().max(80).default(""), country: z.string().max(80).default("India"), count: z.number().int().min(1).max(500).default(20) }),
     jsonSchema: obj({ category: { type: "string" }, city: { type: "string" }, state: { type: "string", description: "Empty if unknown" }, country: { type: "string", description: "Default India" }, count: { type: "integer", description: "1 to 500, default 20; use 500 to list all" } }, ["category", "city"]),
     // OpenStreetMap and Gemini's free tier cost nothing; Google Places and Claude web search are billed, so they need a person's approval.

@@ -1,7 +1,9 @@
 import { authed, body, param, str, HttpError } from "@/lib/api";
 import { all, audit, get, update, now, parseJson } from "@/lib/db";
 import { latestReport } from "@/lib/research";
-import { waLink, normalizePhone } from "@/lib/channels";
+import { waLink, normalizePhone, testPhoneRoute } from "@/lib/channels";
+import { env } from "@/lib/config";
+import { websitesBlock } from "@/lib/outreach/websites";
 import { baseUrl, handleInbound, leadView, sendReply, suppress, LEAD_STATUSES, type Lead, type LeadMessage } from "@/lib/outreach";
 
 const find = async (id: string) => {
@@ -16,11 +18,15 @@ export const GET = authed(async ({ params, req }) => {
   const base = baseUrl(req);
   const details = await get<{ data: string; updated_at: string }>("SELECT data, updated_at FROM vendor_details WHERE lead_id = ?", l.id);
   const consents = await all("SELECT channel, basis, text_version, captured_at, withdrawn_at FROM consents WHERE lead_id = ? ORDER BY captured_at", l.id);
-  const wa = normalizePhone(l.whatsapp || l.phone);
+  const wa = testPhoneRoute(normalizePhone(l.whatsapp || l.phone));
   return {
     lead: leadView(l), messages, research: await latestReport(l.id), consents,
     details: details ? { ...parseJson<Record<string, unknown>>(details.data, {}), updated_at: details.updated_at } : null,
-    links: { sample: `${base}/s/${l.token}`, join: `${base}/join/${l.token}`, whatsapp: wa && !l.demo ? waLink(wa) : "" },
+    links: {
+      sample: `${base}/s/${l.token}`, join: `${base}/join/${l.token}`, whatsapp: wa && !l.demo ? waLink(wa) : "",
+      waTo: l.demo ? "" : wa, websites: websitesBlock(l.category, base),
+      test: env.testMode ? { email: env.testEmail, phone: env.testPhone } : null,
+    },
   };
 });
 

@@ -1,6 +1,7 @@
 import { GoogleGenAI, ThinkingLevel, type Content, type Part, type ThinkingConfig } from "@google/genai";
 import { MODEL_PRICES } from "../config";
 import { withBackoff } from "./retry";
+import { envModels, tryModels } from "./fallback";
 import { AiBusyError, cleanSchema, emptyUsage, parseJsonText, type AiProvider, type ChatItem, type ProviderTurn, type StopReason, type StructuredRequest, type ToolCall, type TurnEvents, type TurnRequest, type Usage } from "./types";
 
 /**
@@ -15,6 +16,9 @@ import { AiBusyError, cleanSchema, emptyUsage, parseJsonText, type AiProvider, t
 const key = () => process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim() || "";
 export const geminiModel = () => process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash";
 export const geminiFastModel = () => process.env.GEMINI_FAST_MODEL?.trim() || "gemini-3.5-flash-lite";
+/** Tried in order when a model is out of free quota or busy (each model has its own free limit). */
+const geminiChat = () => [geminiModel(), ...envModels("GEMINI_FALLBACK_MODELS", ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite"])];
+const geminiFast = () => [geminiFastModel(), ...envModels("GEMINI_FALLBACK_MODELS", ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite"]), geminiModel()];
 
 let client: GoogleGenAI | null = null;
 let clientKey = "";
@@ -105,8 +109,17 @@ export const geminiProvider: AiProvider = {
     return (u.inputTokens * p.input + u.cacheReadTokens * p.input * p.cacheRead + u.outputTokens * p.output) / 1_000_000;
   },
 
-  async turn(req: TurnRequest, events?: TurnEvents): Promise<ProviderTurn> {
-    const model = geminiModel();
+  turn(req: TurnRequest, events?: TurnEvents): Promise<ProviderTurn> {
+    return tryModels(geminiChat(), (model) => geminiTurn(model, req, events), req.signal);
+  },
+
+  structured<T>(req: StructuredRequest) {
+    return tryModels(req.tier === "fast" ? geminiFast() : geminiChat(), (model) => geminiStructured<T>(model, req), req.signal);
+  },
+};
+
+async function geminiTurn(model: string, req: TurnRequest, events?: TurnEvents): Promise<ProviderTurn> {
+  {
     // Watchdog: the SDK timeout covers connecting, not a stream that stalls, so abort if no chunk
     // arrives for STALL_MS. The person's own Cancel (req.signal) is passed through.
     const ctl = new AbortController();
@@ -171,10 +184,11 @@ export const geminiProvider: AiProvider = {
     if (finish === "MALFORMED_FUNCTION_CALL") throw new Error("Gemini produced a malformed tool call");
     const stopReason: StopReason = toolCalls.length ? "tool_use" : finish === "MAX_TOKENS" ? "max_tokens" : blocked || REFUSED.has(finish) ? "refusal" : "end";
     return { text: text.trim(), toolCalls, native: parts, stopReason, usage, model };
-  },
+  }
+}
 
-  async structured<T>(req: StructuredRequest) {
-    const model = req.tier === "fast" ? geminiFastModel() : geminiModel();
+async function geminiStructured<T>(model: string, req: StructuredRequest) {
+  {
     const res = await withBackoff("Gemini", () => sdk().models.generateContent({
       model,
       contents: req.messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
@@ -191,8 +205,8 @@ export const geminiProvider: AiProvider = {
     if (res.promptFeedback?.blockReason || REFUSED.has(finish)) throw new Error("The AI declined this request. Please rephrase it.");
     if (finish === "MAX_TOKENS") throw new Error("The AI response was too long. Please try a shorter request.");
     return { data: parseJsonText<T>(res.text ?? ""), usage: usageOf(res.usageMetadata), model };
-  },
-};
+  }
+}
 
 export type GroundedSource = { uri: string; title: string };
 

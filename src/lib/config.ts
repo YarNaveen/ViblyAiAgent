@@ -27,7 +27,20 @@ export const env = {
   nominatimUrl: process.env.NOMINATIM_URL || "https://nominatim.openstreetmap.org",
   resendKey: process.env.RESEND_API_KEY || "",
   resendWebhookSecret: process.env.RESEND_WEBHOOK_SECRET || "",
-  outreachFrom: process.env.OUTREACH_FROM || "",
+  outreachFrom: process.env.OUTREACH_FROM || process.env.SMTP_USER || "",
+  /** Free email through your own Gmail (500/day): SMTP_USER = your address, SMTP_PASS = a Gmail app password. */
+  smtpHost: process.env.SMTP_HOST || "smtp.gmail.com",
+  smtpPort: num(process.env.SMTP_PORT, 465),
+  smtpUser: process.env.SMTP_USER || "",
+  smtpPass: (process.env.SMTP_PASS || "").replace(/\s+/g, ""),
+  /**
+   * Test mode: every outgoing email goes to OUTREACH_TEST_EMAIL and every WhatsApp link opens
+   * OUTREACH_TEST_PHONE instead of the real business. On whenever a test recipient is set,
+   * unless OUTREACH_TEST_MODE=false.
+   */
+  testEmail: (process.env.OUTREACH_TEST_EMAIL || "").trim(),
+  testPhone: (process.env.OUTREACH_TEST_PHONE || "").replace(/[^\d]/g, ""),
+  testMode: bool(process.env.OUTREACH_TEST_MODE, Boolean(process.env.OUTREACH_TEST_EMAIL || process.env.OUTREACH_TEST_PHONE)),
   outreachReplyTo: process.env.OUTREACH_REPLY_TO || "",
   outreachCompany: process.env.OUTREACH_COMPANY || "Vibly",
   outreachAddress: process.env.OUTREACH_ADDRESS || "",

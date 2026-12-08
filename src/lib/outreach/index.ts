@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { env } from "../config";
 import { all, audit, count, get, getSetting, insert, now, parseJson, run, uid, update } from "../db";
 import { sendingEnabled } from "../flags";
+import { fillLinks } from "./websites";
 import { emailConfigured, normalizePhone, sendEmail, sendWhatsAppText, type SendResult } from "../channels";
 import { findBusinesses, enrich, discoverySource, aiSearchSource, type Enrichment } from "./find";
 import { decideReply, draftFollowup, draftOutreach, type LeadFacts } from "./agent";
@@ -123,9 +124,8 @@ export async function draftForLeads(ids: string[]) {
 /* --------------------------------- Send --------------------------------- */
 
 export function renderEmail(l: Lead, body: string, base: string) {
-  const sample = `${base}/s/${l.token}`;
   const unsub = `${base}/u/${l.token}`;
-  const main = body.replaceAll("{{SAMPLE_LINK}}", sample);
+  const main = fillLinks(body, l, base);
   const footer = [
     "—",
     `Mitra · AI assistant at ${env.outreachCompany}`,
@@ -156,7 +156,7 @@ export async function deliver(l: Lead, m: LeadMessage, base: string): Promise<Se
     if (!to) return { ok: false, error: "No WhatsApp number" };
     if (await isPhoneSuppressed(to)) return { ok: false, error: "This number asked not to be contacted" };
     if (!(await whatsappWindowOpen(l.id))) return { ok: false, error: "WhatsApp only allows free replies within 24 hours of their last message. Send it yourself from WhatsApp." };
-    return sendWhatsAppText(to, m.body.replaceAll("{{SAMPLE_LINK}}", `${base}/s/${l.token}`));
+    return sendWhatsAppText(to, fillLinks(m.body, l, base));
   }
   if (!l.email) return { ok: false, error: "No email address" };
   if (await isSuppressed(l.email)) return { ok: false, error: "Address has unsubscribed" };

@@ -135,6 +135,7 @@ async function checkDiscovery(now: string, gemini: Health, claude: Health | null
   }
   if (src === "claude_search") {
     if (!claude) return { ...base, state: "error", detail: "Claude web search needs ANTHROPIC_API_KEY" };
+    if (claude.state === "warn" && env.discoverySource !== "claude_search") return { ...base, state: "warn", detail: `Claude web search is paused (${claude.detail.replace(/^.*paused because /, "")}); using OpenStreetMap (free) meanwhile` };
     if (claude.state !== "ok") return { ...base, state: claude.state === "warn" ? "warn" : "error", detail: `${SOURCE_LABEL[src]}: ${claude.detail}` };
     return { ...base, state: "ok", detail: `${SOURCE_LABEL[src]}, about $0.10-0.25 per search run; contacts are verified on each business's own website` };
   }

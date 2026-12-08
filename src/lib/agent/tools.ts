@@ -80,7 +80,7 @@ export const TOOLS: ToolDef[] = [
     jsonSchema: obj({ category: { type: "string" }, city: { type: "string" }, state: { type: "string", description: "Empty if unknown" }, country: { type: "string", description: "Default India" }, count: { type: "integer", description: "1 to 60, default 20" } }),
     // OpenStreetMap and Gemini's free tier cost nothing; Google Places and Claude web search are billed, so they need a person's approval.
     policy: () => (discoverySource() === "google_places" || discoverySource() === "claude_search" ? "approval" : "internal"),
-    summary: (i) => `Find up to ${i.count} ${i.category} in ${[i.city, i.state, i.country].filter(Boolean).join(", ")} (${discoverySource() === "claude_search" ? "Claude web searches are billed: about $0.10-0.25 per search run" : "Google Places requests are billed"})`,
+    summary: (i) => `Find up to ${i.count} ${i.category} in ${[i.city, i.state, i.country].filter(Boolean).join(", ")} (${discoverySource() === "claude_search" ? "Claude web search is billed, about $0.10-0.25 per search run, when the AI budget allows; otherwise free OpenStreetMap" : "Google Places requests are billed"})`,
     run: async (i, { user }) => {
       const job = await createJob(user.id, { country: i.country || "India", state: i.state, city: i.city, categories: [i.category], keywords: "", filters: {}, perCategory: i.count });
       const started = await setJobStatus(job.id, "start", user.id);

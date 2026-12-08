@@ -61,7 +61,12 @@ export async function searchPage(textQuery: string, category: string, pageSize: 
   if (src === "demo") return { items: pageToken ? [] : demoBusinesses(category, textQuery, pageSize) };
   if (src === "osm") return osmPage(textQuery, category, pageSize, pageToken);
   if (src === "gemini_search") return { items: pageToken ? [] : await ai.geminiSearch(textQuery, category, pageSize) };
-  if (src === "claude_search") return { items: pageToken ? [] : await ai.claudeSearch(textQuery, category, pageSize) };
+  if (src === "claude_search") {
+    // Chosen automatically (AI_PROVIDER=anthropic) but the AI budget is $0 or used up: use the free
+    // OpenStreetMap search meanwhile. Leads are labelled with the source that really found them.
+    if (env.discoverySource !== "claude_search" && !(await ai.claudeBudgetOk())) return osmPage(textQuery, category, pageSize, pageToken);
+    return { items: pageToken ? [] : await ai.claudeSearch(textQuery, category, pageSize) };
+  }
   return googlePage(textQuery, category, pageSize, pageToken);
 }
 

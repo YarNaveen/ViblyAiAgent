@@ -153,6 +153,7 @@ Screens keep calling the same `/api/*` routes, so the UI does not need to be reb
 | INTEGRATION_PLAN.md | Provider adapters, pricing to verify, approval gates |
 | IMPLEMENTATION_ROADMAP.md | Phases 1–8 and exact Phase 1 file list |
 | TESTING_PLAN.md | Test pyramid, tooling, acceptance gates |
+| **ZERO_COST_PLAN.md** | **Product-owner decision: zero cost, Supabase, no billing. Overrides the other docs where they differ** |
 
 ## 8. References supplied by the product owner
 

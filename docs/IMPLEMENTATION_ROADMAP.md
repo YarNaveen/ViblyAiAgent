@@ -1,5 +1,7 @@
 # Implementation Roadmap
 
+> **Superseded in part by ZERO_COST_PLAN.md (2026-12-08):** zero recurring cost, Supabase Postgres, no Plans & Billing phase. The revised phase list is in ZERO_COST_PLAN.md §4.
+
 Each phase ends with passing tests, a short written report, and **product-owner approval before the next phase starts**.
 
 The UI design is preserved throughout. The only UI work allowed is a small addition that a phase needs, such as an approval card or a badge, and each one is listed and approved first.
@@ -8,13 +10,12 @@ The UI design is preserved throughout. The only UI work allowed is a small addit
 |---|---|---|---|
 | **0** | Audit (this) | 9 docs in `/docs` | None |
 | **1** | Safety foundations on the current stack | Tests, validation, RBAC, rate limits, approval queue, sending kill switch, provider adapters (mock default), cost ledger, safe errors, CI | None (mocks) |
-| **2** | Production data and jobs | Postgres + migrations, SQLite→Postgres script, worker process, durable queue, hosted staging (web + worker + DB) | Hosting + DB (+ Redis if BullMQ) — **approval** |
+| **2** | Production data and jobs | Supabase Postgres + migrations, SQLite→Postgres script, Postgres job table, worker inside the web process | None (Supabase Free) |
 | **3** | Agent runtime | Claude manual tool loop, tool registry with policies, streaming chat (SSE) into the existing Assistant UI, approval cards in the thread, conversation persistence, budgets | Claude tokens (already used today) |
 | **4** | WhatsApp (official) | WhatsApp adapter (mock → Meta Cloud API), templates, opt-in capture, webhooks, 24-hour window logic | Meta per-message fees — **approval** |
 | **5** | Campaigns & follow-ups | Campaign entity, sequences, scheduling, reply notifications, reports/export, bounce/complaint handling | None beyond the existing providers |
 | **6** | Voice upgrade | Optional server STT/TTS adapters (Deepgram/ElevenLabs), generic licensed voice, same tools/approvals | Per-minute fees — **approval** |
 | **7** | Content generation | Server-side poster rendering, asset storage (R2/S3), optional video pipeline | Storage (+ any render service) — **approval** |
-| **8** | Plans, billing, multi-workspace | `plans` table replaces `PLANS`, hosted checkout (Razorpay/Stripe) in test mode, entitlements, workspace invites | Payment fees — **approval before live mode** |
 
 ## Phase 1 — exact files
 
@@ -54,11 +55,11 @@ Scope: Phase 1 does not change existing behaviour, apart from the safety fixes l
 | File | Change |
 |---|---|
 | `package.json` | Add `vitest`, `zod` (+ `@vitest/coverage-v8`); scripts `test`, `test:watch`, `typecheck` |
-| `.env.example` | Add `OUTREACH_SENDING_ENABLED=false`, `PROVIDER_LLM/PLACES/EMAIL=mock`, `LOGIN_RATE_LIMIT` |
+| `.env.example` | Add `OUTREACH_SENDING_ENABLED=false`, `PROVIDER_LLM/PLACES/EMAIL=mock`, `AI_BUDGET_USD=0`, `LOGIN_RATE_LIMIT`, `DATABASE_URL` (unused until Phase 2) |
 | `src/lib/db.ts` | New tables: `approvals`, `cost_ledger`, `sessions`, `rate_limits`, `email_outbox` (mock), `consents`. New columns: `users.role`, `lead_messages.approved_by/approved_at`. All additive |
 | `src/lib/api.ts` | Generic 500 body `{error:"Something went wrong", id}` with the detail logged; `authed(handler, {permission})` option |
 | `src/lib/auth.ts` | Session rows (revocable), role in `currentUser` |
-| `src/lib/config.ts` | Read flags; keep `PLANS` as-is (moved to DB in Phase 8) |
+| `src/lib/config.ts` | Read flags; keep `PLANS` as-is (sales copy quoted in messages; no billing) |
 | `src/lib/llm.ts` | Delegate to the LLM provider; record real `usage` into `cost_ledger` |
 | `src/lib/outreach/index.ts` | `deliver` → EmailProvider; refuse to send when the kill switch is off or `lead.demo=1`; set `approved_by`; record cost/attempt |
 | `src/lib/outreach/find.ts` | Use PlacesProvider; record request count to `cost_ledger` |
@@ -82,7 +83,7 @@ Scope: Phase 1 does not change existing behaviour, apart from the safety fixes l
 ## Decisions needed from the product owner
 
 1. Approve Phase 1 scope as listed.
-2. Phase 2 choices: **Drizzle vs Kysely**, **BullMQ + Redis vs pg-boss**, and the hosting provider (Render blueprint exists).
-3. Default model stays `claude-opus-5-5`. Should cheaper models be allowed for specific low-risk tasks, such as inbound intent classification? Yes or no.
+2. Phase 2: decided — Supabase Postgres, Postgres job table (no Redis), free hosting only.
+3. AI: decided — template mode by default, AI budget $0; Claude only if a key and a budget are set later.
 4. Wording of the WhatsApp opt-in checkbox and the consent text (legal review recommended).
 5. Fix the "MarketMitra" wording on `/u/[token]` (copy-only).

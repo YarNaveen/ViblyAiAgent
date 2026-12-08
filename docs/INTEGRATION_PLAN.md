@@ -41,7 +41,7 @@ Every adapter call records a `cost_ledger` row. The row is marked `estimated` wh
 | Queue | In-process (exists) | Redis + BullMQ (managed Redis, e.g. Upstash/Render) **or** pg-boss on Postgres | In-process | Managed Redis small plans; **verify** |
 | Database | SQLite (exists) | Managed Postgres (Render, Neon, Supabase, RDS) | SQLite | Small plans; **verify** |
 | Hosting | GitHub Pages (preview) | Render (blueprint exists) / Railway / Fly | Preview only | Starter web + worker instances; **verify** |
-| Payments | None | Razorpay (India) / Stripe — hosted checkout only | None | % per transaction; **verify** |
+| Payments | None | Out of scope (no billing — ZERO_COST_PLAN.md) | None | — |
 | Error tracking | console | Sentry (optional) | None | Free tier; **verify** |
 
 ## 3. WhatsApp: required setup (product-owner actions)

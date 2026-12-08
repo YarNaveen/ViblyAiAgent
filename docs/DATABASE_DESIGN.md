@@ -16,7 +16,7 @@
 
 Migrations are an `ADDED_COLUMNS` list that runs `ALTER TABLE` when a column is missing. There are no down migrations and no version table.
 
-## 2. Target: PostgreSQL
+## 2. Target: PostgreSQL on Supabase (Free plan — see ZERO_COST_PLAN.md)
 
 **Decision for Phase 1:** choose between **Drizzle ORM** and **Kysely** (both typed, SQL-first, with migration files). Prisma is heavier for this codebase. Either way, migrations are versioned files in `db/migrations/`.
 

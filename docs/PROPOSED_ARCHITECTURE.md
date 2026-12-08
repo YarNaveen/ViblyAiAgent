@@ -139,6 +139,8 @@ Rules:
 
 Voice provider keys stay server-side. The browser receives short-lived tokens only, where the provider supports them.
 
+> Zero-cost variant (decided 2026-12-08): Supabase Postgres, Postgres job table instead of Redis, worker inside the web process, free hosting. See ZERO_COST_PLAN.md.
+
 ## 8. Deployment
 
 | Environment | Where | Data |

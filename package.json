@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start -p 3100",
     "lint": "eslint",
-    "seed:demos": "node scripts/seed-public-demos.mjs"
+    "seed:demos": "node scripts/seed-public-demos.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit --incremental false -p ."
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
@@ -15,9 +17,11 @@
     "html-to-image": "^1.11.13",
     "lucide-react": "^1.87.0",
     "next": "16.5.0",
+    "postgres": "^3.4.10",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "robot-heads": "^0.4.0"
+    "robot-heads": "^0.4.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
@@ -27,6 +31,7 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^3.2.7"
   }
 }

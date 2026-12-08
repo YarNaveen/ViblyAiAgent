@@ -33,7 +33,7 @@ const RULES = `Rules you must follow:
 - Do not add a signature, footer or unsubscribe text: the system adds those.`;
 
 export async function draftOutreach(f: LeadFacts): Promise<Draft> {
-  if (!llmAvailable()) return demoDraft(f);
+  if (!(await llmAvailable())) return demoDraft(f);
   const { data } = await structured<Draft>({
     system: `You write the first outreach email from ${env.outreachCompany} to a local business in India.\n${SERVICES}\n${RULES}
 The email must:
@@ -47,7 +47,7 @@ Also write sample_headline (max 5 words) and sample_tagline (max 8 words) for th
       type: "object", additionalProperties: false, required: ["subject", "body", "sample_headline", "sample_tagline"],
       properties: { subject: { type: "string" }, body: { type: "string" }, sample_headline: { type: "string" }, sample_tagline: { type: "string" } },
     },
-    effort: "low", maxTokens: 4000,
+    effort: "low", maxTokens: 4000, ref: "draft",
   });
   if (!data.body.includes("{{SAMPLE_LINK}}")) data.body += "\n\nYour free sample: {{SAMPLE_LINK}}";
   return data;
@@ -65,7 +65,7 @@ function demoDraft(f: LeadFacts): Draft {
 
 export async function decideReply(f: LeadFacts, thread: { direction: "out" | "in"; body: string }[], joinLink: string): Promise<ReplyDecision> {
   const last = thread[thread.length - 1]?.body || "";
-  if (!llmAvailable()) return demoDecide(last, joinLink);
+  if (!(await llmAvailable())) return demoDecide(last, joinLink);
   const turns: ChatTurn[] = [];
   for (const m of thread) {
     const role = m.direction === "out" ? "assistant" : "user";
@@ -92,16 +92,30 @@ Replies: under 90 words, same language as their message.`,
         needs_human: { type: "boolean" }, reason: { type: "string" }, reply: { type: "string" },
       },
     },
-    effort: "medium", maxTokens: 4000,
+    effort: "medium", maxTokens: 4000, ref: "reply",
   });
   return data;
+}
+
+/** A short, polite follow-up for a business that hasn't answered. Free template (no AI call). */
+export async function draftFollowup(f: LeadFacts, firstSubject: string): Promise<{ subject: string; body: string }> {
+  const name = f.name.replace(/ \(sample\)$/, "");
+  return {
+    subject: firstSubject ? (/^re:/i.test(firstSubject) ? firstSubject : `Re: ${firstSubject}`) : `Following up: free samples for ${name}`,
+    body: `Hello ${name} team,
+
+Just following up on my earlier message. The free sample posters we made for you are still here:
+{{SAMPLE_LINK}}
+
+If it's not a good time, no problem at all: reply "no" and we won't write again.`,
+  };
 }
 
 function demoDecide(text: string, joinLink: string): ReplyDecision {
   const t = text.toLowerCase();
   if (/unsubscribe|stop|don't (email|contact)|do not (email|contact)|remove me/.test(t)) return { intent: "unsubscribe", needs_human: false, reason: "Asked to stop", reply: "" };
   if (/out of office|auto.?reply|away until/.test(t)) return { intent: "auto_reply", needs_human: false, reason: "Automatic reply", reply: "" };
-  if (/not interested|no thanks|no thank you|not now/.test(t)) return { intent: "not_interested", needs_human: false, reason: "Declined", reply: "" };
+  if (/not interested|no thanks|no thank you|not now|^\s*no\b/.test(t)) return { intent: "not_interested", needs_human: false, reason: "Declined", reply: "" };
   if (/\b(yes|interested|ok|okay|sure|go ahead|start|haan|avunu)\b/.test(t))
     return { intent: "interested", needs_human: false, reason: "Said yes", reply: `Wonderful, thank you! Please share your business details and products here, and our team will prepare your first posters and video for your approval:\n${joinLink}` };
   if (/price|cost|how much|charges|rate/.test(t))

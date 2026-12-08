@@ -1,9 +1,13 @@
 import type { User } from "./auth";
-import { all, get } from "./db";
+import { requestApproval } from "./approvals";
+import { can } from "./rbac";
+import { all, count } from "./db";
 import { env } from "./config";
 import { createJob, listJobs, setJobStatus, TARGET_CATEGORIES } from "./discovery";
 import { llmAvailable, structured, type ChatTurn } from "./llm";
-import { draftForLeads, emailConfigured, sentToday } from "./outreach";
+import { aiMode, sendingEnabled } from "./flags";
+import { discoverySource, SOURCE_LABEL } from "./outreach/find";
+import { draftForLeads, emailConfigured, queuedCount, sentToday } from "./outreach";
 import { recoverResearch, requestResearch } from "./research";
 
 /**
@@ -18,60 +22,71 @@ export const ASSISTANT_NAME = "Vibly";
 export type Card = { title: string; lines: string[]; href?: string; tone?: "ok" | "warn" | "info" };
 export type Reply = { reply: string; speak: string; cards?: Card[]; actions?: { label: string; href?: string; say?: string }[] };
 
-const n = (sql: string, ...args: (string | number)[]) => get<{ n: number }>(sql, ...args)?.n ?? 0;
+const n = (sql: string, ...args: (string | number)[]) => count(sql, ...args);
 const plural = (k: number, one: string, many = one + "s") => `${k} ${k === 1 ? one : many}`;
 const first = (u: User) => (u.name || u.email).split(/[\s@]/)[0];
 
 /* --------------------------------- Status --------------------------------- */
 
-export function snapshot() {
-  recoverResearch();
+export async function snapshot() {
+  await recoverResearch();
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const since = today.toISOString();
-  const jobs = listJobs();
+  const jobs = await listJobs();
+  const [ai, sendingOn, queued] = await Promise.all([aiMode(), sendingEnabled(), queuedCount()]);
+  const source = discoverySource();
+  const c = await Promise.all([
+    n("SELECT COUNT(*) n FROM leads"),
+    n("SELECT COUNT(*) n FROM leads WHERE created_at >= ?", since),
+    n("SELECT COUNT(*) n FROM leads WHERE status = 'new'"),
+    n("SELECT COUNT(*) n FROM leads WHERE status = 'new' AND research_status = 'none'"),
+    n("SELECT COUNT(*) n FROM leads WHERE research_status = 'done'"),
+    n("SELECT COUNT(*) n FROM leads WHERE research_status IN ('queued','running')"),
+    n("SELECT COUNT(DISTINCT lead_id) n FROM lead_messages WHERE status = 'draft' AND direction = 'out' AND needs_human = 0"),
+    n("SELECT COUNT(DISTINCT lead_id) n FROM lead_messages WHERE needs_human = 1 AND status = 'draft'"),
+    n("SELECT COUNT(*) n FROM leads WHERE status = 'contacted'"),
+    n("SELECT COUNT(*) n FROM leads WHERE status = 'replied'"),
+    n("SELECT COUNT(*) n FROM leads WHERE status = 'interested'"),
+    n("SELECT COUNT(*) n FROM leads WHERE status = 'onboarded'"),
+    n("SELECT COUNT(*) n FROM demo_media"),
+    sentToday(),
+    n("SELECT COUNT(*) n FROM approvals WHERE status = 'pending'"),
+  ]);
   return {
-    businesses: n("SELECT COUNT(*) n FROM leads"),
-    newToday: n("SELECT COUNT(*) n FROM leads WHERE created_at >= ?", since),
-    fresh: n("SELECT COUNT(*) n FROM leads WHERE status = 'new'"),
-    unresearched: n("SELECT COUNT(*) n FROM leads WHERE status = 'new' AND research_status = 'none'"),
-    researched: n("SELECT COUNT(*) n FROM leads WHERE research_status = 'done'"),
-    researching: n("SELECT COUNT(*) n FROM leads WHERE research_status IN ('queued','running')"),
-    drafts: n("SELECT COUNT(DISTINCT lead_id) n FROM lead_messages WHERE status = 'draft' AND direction = 'out' AND needs_human = 0"),
-    attention: n("SELECT COUNT(DISTINCT lead_id) n FROM lead_messages WHERE needs_human = 1 AND status = 'draft'"),
-    contacted: n("SELECT COUNT(*) n FROM leads WHERE status = 'contacted'"),
-    replied: n("SELECT COUNT(*) n FROM leads WHERE status = 'replied'"),
-    interested: n("SELECT COUNT(*) n FROM leads WHERE status = 'interested'"),
-    onboarded: n("SELECT COUNT(*) n FROM leads WHERE status = 'onboarded'"),
-    demos: n("SELECT COUNT(*) n FROM demo_media"),
-    sentToday: sentToday(),
+    businesses: c[0], newToday: c[1], fresh: c[2], unresearched: c[3], researched: c[4], researching: c[5], drafts: c[6], attention: c[7],
+    contacted: c[8], replied: c[9], interested: c[10], onboarded: c[11], demos: c[12], sentToday: c[13], approvals: c[14], queued,
     dailyLimit: env.outreachDailyLimit,
     jobsRunning: jobs.filter((j) => j.status === "running"),
     jobsPaused: jobs.filter((j) => j.status === "paused"),
     jobsFailed: jobs.filter((j) => j.status === "failed"),
+    ai,
+    sendingOn,
     systems: [
-      { key: "places", label: "Business discovery", ok: Boolean(env.placesKey), on: "Google Places live", off: "Sample businesses only" },
-      { key: "ai", label: "AI brain", ok: llmAvailable(), on: "Claude online", off: "Rule-based mode" },
-      { key: "email", label: "Email", ok: emailConfigured(), on: "Sending enabled", off: "Simulated sending" },
-      { key: "inbound", label: "Reply inbox", ok: Boolean(env.inboundSecret), on: "Replies arrive automatically", off: "Log replies by hand" },
+      { key: "places", label: "Business discovery", ok: source !== "demo", on: SOURCE_LABEL[source], off: "Sample businesses only" },
+      { key: "ai", label: "AI brain", ok: ai.mode === "claude", on: "Claude online", off: `Free template mode (${ai.reason})` },
+      { key: "email", label: "Email", ok: emailConfigured() && sendingOn, on: "Sending on", off: !emailConfigured() ? "Not set up: nothing is sent" : "Sending switched off: messages wait in the queue" },
+      { key: "inbound", label: "Reply inbox", ok: Boolean(env.inboundSecret || env.resendWebhookSecret), on: "Replies arrive automatically", off: "Log replies by hand" },
     ],
   };
 }
-export type Snapshot = ReturnType<typeof snapshot>;
+export type Snapshot = Awaited<ReturnType<typeof snapshot>>;
 
 function greetingWord(hour: number) {
   return hour < 5 ? "Working late" : hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : hour < 22 ? "Good evening" : "Working late";
 }
 
 /** The opening briefing: greeting, what happened, what needs you, systems check. */
-export function briefing(user: User, hour: number) {
-  const s = snapshot();
+export async function briefing(user: User, hour: number) {
+  const s = await snapshot();
   const name = first(user);
   const hello = `${greetingWord(hour)}, ${name}.`;
   const priorities: Card[] = [];
   if (s.attention) priorities.push({ title: `${plural(s.attention, "conversation")} need${s.attention === 1 ? "s" : ""} you`, lines: ["A business replied with something I wasn't sure how to answer. Please check my draft before it goes."], href: "/leads?status=attention", tone: "warn" });
   if (s.interested) priorities.push({ title: `${plural(s.interested, "business", "businesses")} interested`, lines: ["They said yes. I've sent them the details form; follow up if they haven't filled it."], href: "/leads", tone: "ok" });
+  if (s.approvals) priorities.push({ title: `${plural(s.approvals, "action")} waiting for your approval`, lines: ["I asked before doing these. Approve or reject them in the assistant."], href: "/home", tone: "warn" });
   if (s.drafts) priorities.push({ title: `${plural(s.drafts, "message")} ready for approval`, lines: ["Written and waiting. Nothing goes out until you approve."], href: "/leads", tone: "info" });
+  if (s.queued && !s.sendingOn) priorities.push({ title: `${plural(s.queued, "approved message")} waiting: sending is off`, lines: ["Nothing has been sent. An owner can turn sending on when ready."], href: "/leads", tone: "info" });
   if (s.onboarded) priorities.push({ title: `${plural(s.onboarded, "vendor")} sent their details`, lines: ["Their products, prices and preferences are ready for the creative team."], href: "/leads", tone: "ok" });
   if (s.unresearched) priorities.push({ title: `${plural(s.unresearched, "new business", "new businesses")} not yet researched`, lines: ["Say “research the top 5” and I'll read their listings and websites."], href: "/leads", tone: "info" });
   for (const j of s.jobsFailed) priorities.push({ title: `Discovery job failed: ${j.name}`, lines: [j.error || "Unknown error"], href: "/discovery", tone: "warn" });
@@ -82,7 +97,7 @@ export function briefing(user: User, hour: number) {
     : "The pipeline is empty. Tell me a type of business and a city, and I'll start discovering.";
   const running = s.jobsRunning.length ? ` ${plural(s.jobsRunning.length, "discovery job")} running right now.` : "";
   const offline = s.systems.filter((x) => !x.ok);
-  const sys = offline.length ? `${offline.length} of 4 systems are in demo mode: ${offline.map((x) => x.label.toLowerCase()).join(", ")}.` : "All systems are online.";
+  const sys = offline.length ? `${offline.length} of 4 systems are in free or off mode: ${offline.map((x) => x.label.toLowerCase()).join(", ")}.` : "All systems are online.";
   const todo = priorities.length ? `${plural(priorities.length, "thing")} need your attention. First: ${priorities[0].title.toLowerCase()}.` : "Nothing needs you right now.";
 
   return {
@@ -107,6 +122,8 @@ export function briefing(user: User, hour: number) {
     ],
     priorities,
     systems: s.systems,
+    ai: { mode: s.ai.mode, reason: s.ai.reason },
+    sendingOn: s.sendingOn,
     jobs: [...s.jobsRunning, ...s.jobsPaused].map((j) => ({ id: j.id, name: j.name, status: j.status, added: j.added, found: j.found })),
     suggestions: suggestions(s),
   };
@@ -127,13 +144,13 @@ function suggestions(s: Snapshot) {
 export const TOPICS: Record<string, { title: string; text: string; href?: string }> = {
   overview: {
     title: "How Vibly works",
-    text: "Six steps. One: Discovery finds local businesses by city and category from Google's official business listings. Two: Research reads each business's listing and own website and writes an opportunity report, marking what is verified and what is a guess. Three: I write a short, personal message with free sample posters and your demo videos. Four: you approve; only then is anything sent. Five: when they reply, I read it, answer common questions, and flag anything unclear for you. Six: interested businesses fill a details form, and their products and prices go to the creative team.",
+    text: "Six steps. One: Discovery finds local businesses by city and category from OpenStreetMap (free) or Google's official business listings. Two: Research reads each business's listing and own website and writes an opportunity report, marking what is verified and what is a guess. Three: I write a short, personal message with free sample posters and your demo videos. Four: you approve, and an owner turns sending on; only then is anything sent. Five: when they reply, I read it, draft an answer for you to approve, and flag anything unclear. Six: interested businesses fill a details form, and their products and prices go to the creative team.",
   },
-  discovery: { title: "Discovery", href: "/discovery", text: "Discovery searches for businesses by country, state, city and category, with filters for website, social media, rating and reviews. Each search is a job you can start, pause, resume or cancel. It only uses permitted sources and never contacts anyone; found businesses land in Vendors as new." },
+  discovery: { title: "Discovery", href: "/discovery", text: "Discovery searches OpenStreetMap (free) or Google Places for businesses by country, state, city and category, with filters for website, social media, rating and reviews. Each search is a job you can start, pause, resume or cancel. It only uses permitted sources and never contacts anyone; found businesses land in Vendors as new." },
   research: { title: "Research", href: "/leads", text: "Research reads the business listing and up to four pages of their own website, respecting robots rules. It never opens social media profiles. The report gives an overview, their marketing presence, gaps, recommended services, a campaign idea, a first sample, a score and a confidence level. Every claim is tagged verified, with its source, or assumption." },
   vendors: { title: "Vendors", href: "/leads", text: "Vendors is your pipeline. Each business moves from new, to drafted, contacted, replied, interested and finally details received. Open any business to see its research, the conversation, your notes and the links to its sample page and details form." },
   messages: { title: "Messages and approval", href: "/leads", text: "I write each first message for one business, mentioning what I noticed about them and linking to their free sample page. Messages wait as drafts until you press Approve and send. Businesses without a public email get a message you can send yourself on WhatsApp. Every email has an unsubscribe link, and there is a daily sending limit." },
-  replies: { title: "Replies", href: "/leads", text: "When a business replies, I classify it: interested, a question, not interested, or unclear. I answer price and service questions automatically, send interested businesses the details form, and stop if they say no or unsubscribe. Anything I'm unsure about is marked needs you." },
+  replies: { title: "Replies", href: "/leads", text: "When a business replies, I classify it: interested, a question, not interested, or unclear. I draft answers to price and service questions and send interested businesses the details form once you approve; an owner can let me send these replies automatically. I stop if they say no or unsubscribe. Anything I'm unsure about is marked needs you." },
   demos: { title: "Demo videos", href: "/demos", text: "Demo videos are your best work. Each business's sample page shows up to three, matched to their type of business. Upload three to six real examples." },
   details: { title: "Details form", text: "When a business says yes, they get a private details form: owner, phone, products and prices, offers, opening hours and what they want made. Their answers appear in their Vendors panel and can be downloaded for the creative team." },
   safety: { title: "Safety rules", text: "I never send a message without your approval. I never scrape social media or sites that disallow it. I respect unsubscribes permanently, stay under the daily limit, and label sample data clearly. Research separates verified facts from assumptions." },
@@ -146,6 +163,16 @@ const TOPIC_WORDS: [RegExp, string][] = [
 ];
 
 /* -------------------------------- Commands -------------------------------- */
+
+/** A reply that asks the user to approve or reject requests (buttons say "approve ap_…"). */
+export function approvalReply(text: string, pending: { approvalId: string; title: string }[]): Reply {
+  return {
+    reply: text,
+    speak: text,
+    cards: pending.map((p) => ({ title: p.title, lines: ["Waiting for your approval. Nothing happens until you approve."], tone: "warn" as const })),
+    actions: pending.flatMap((p) => [{ label: `Approve: ${p.title}`.slice(0, 60), say: `approve ${p.approvalId}` }, { label: "Reject", say: `reject ${p.approvalId}` }]),
+  };
+}
 
 type Intent = { intent: "status" | "attention" | "discover" | "research" | "draft" | "best" | "jobs" | "pause" | "resume" | "explain" | "send" | "chat"; category?: string; location?: string; count?: number; topic?: string; reply?: string };
 
@@ -189,7 +216,7 @@ Intents: status (overall report), attention (what needs the user), discover (fin
 Facts now: ${JSON.stringify({ ...s, systems: s.systems.map((x) => `${x.label}: ${x.ok ? x.on : x.off}`), jobsRunning: s.jobsRunning.length, jobsPaused: s.jobsPaused.length, jobsFailed: s.jobsFailed.length })}
 Feature notes: ${Object.values(TOPICS).map((t) => `${t.title}: ${t.text}`).join(" | ")}`,
     messages: [...history.slice(-6), { role: "user", content: text }],
-    schema: INTENT_SCHEMA, effort: "low", maxTokens: 2000,
+    schema: INTENT_SCHEMA, effort: "low", maxTokens: 2000, ref: "assistant.intent",
   });
   return { ...data, count: data.count || undefined, category: data.category || undefined, location: data.location || undefined, topic: data.topic || undefined };
 }
@@ -203,20 +230,20 @@ function splitLocation(loc: string) {
 const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 
 export async function command(user: User, text: string, history: ChatTurn[] = []): Promise<Reply> {
-  const s = snapshot();
+  const s = await snapshot();
   let it = parseRules(text);
-  if (llmAvailable() && (it.intent === "chat" || it.intent === "discover")) {
+  if ((await llmAvailable()) && (it.intent === "chat" || it.intent === "discover")) {
     try { it = await parseLLM(text, history, s); } catch { /* keep rule result */ }
   }
   const name = first(user);
 
   switch (it.intent) {
     case "status": {
-      const b = briefing(user, new Date().getHours());
+      const b = await briefing(user, new Date().getHours());
       return { reply: `${b.overview} ${b.todo} ${b.systemsLine}`, speak: `${b.overview} ${b.todo}`, cards: b.priorities.slice(0, 4), actions: [{ label: "Open Vendors", href: "/leads" }] };
     }
     case "attention": {
-      const b = briefing(user, new Date().getHours());
+      const b = await briefing(user, new Date().getHours());
       if (!b.priorities.length) return { reply: `All clear, ${name}. Nothing needs you right now.`, speak: `All clear, ${name}. Nothing needs you right now.` };
       return { reply: `Here's what needs you, most important first.`, speak: `${plural(b.priorities.length, "item")}. First: ${b.priorities[0].title}. ${b.priorities[0].lines[0]}`, cards: b.priorities };
     }
@@ -224,8 +251,9 @@ export async function command(user: User, text: string, history: ChatTurn[] = []
       if (!it.category || !it.location) return { reply: "Tell me the type of business and the place, for example: find bakeries in Kukatpally, Hyderabad.", speak: "Which type of business, and where?" };
       const loc = splitLocation(it.location);
       const category = titleCase(it.category);
-      const job = setJobStatus(createJob(user.id, { country: loc.country, state: loc.state, city: loc.city, categories: [category], keywords: "", filters: {}, perCategory: Math.min(60, it.count || 20) }).id, "start", user.id);
-      const sample = env.placesKey ? "" : " I'm using sample businesses until a Google Places key is added.";
+      const job = await setJobStatus((await createJob(user.id, { country: loc.country, state: loc.state, city: loc.city, categories: [category], keywords: "", filters: {}, perCategory: Math.min(60, it.count || 20) })).id, "start", user.id);
+      const src = discoverySource();
+      const sample = src === "demo" ? " I'm using sample businesses (DISCOVERY_SOURCE=demo)." : src === "osm" ? " I'm using OpenStreetMap, which is free." : "";
       return {
         reply: `Discovery started: ${category} in ${[loc.city, loc.state, loc.country].filter(Boolean).join(", ")}, up to ${job.per_category} results. I won't contact anyone; they'll appear in Vendors as new.${sample}`,
         speak: `On it. Searching for ${category.toLowerCase()} in ${loc.city}. I'll add them to your pipeline without contacting anyone.`,
@@ -234,33 +262,33 @@ export async function command(user: User, text: string, history: ChatTurn[] = []
     }
     case "research": {
       const k = Math.min(50, it.count || 5);
-      const ids = all<{ id: string }>("SELECT id FROM leads WHERE status = 'new' AND research_status = 'none' ORDER BY score DESC, created_at DESC LIMIT ?", k).map((r) => r.id);
+      const ids = (await all<{ id: string }>("SELECT id FROM leads WHERE status = 'new' AND research_status = 'none' ORDER BY score DESC, created_at DESC LIMIT ?", k)).map((r) => r.id);
       if (!ids.length) return { reply: "There are no new, unresearched businesses. Start a discovery first, for example: find salons in Guntur.", speak: "Nothing new to research. Shall I discover some businesses first?" };
-      const { queued } = requestResearch(ids, user.id);
+      const { queued } = await requestResearch(ids, user.id);
       return { reply: `Researching the top ${queued} new businesses by fit score. I read their listing and their own website, and mark every finding as verified or assumption. Reports appear in Vendors as each one finishes.`, speak: `Researching ${plural(queued, "business", "businesses")} now. I'll mark every finding as verified or assumption.`, actions: [{ label: "Open Vendors", href: "/leads" }] };
     }
     case "draft": {
       const k = Math.min(20, it.count || 5);
-      const ids = all<{ id: string }>("SELECT id FROM leads WHERE status = 'new' AND research_status = 'done' ORDER BY score DESC LIMIT ?", k).map((r) => r.id);
+      const ids = (await all<{ id: string }>("SELECT id FROM leads WHERE status = 'new' AND research_status = 'done' ORDER BY score DESC LIMIT ?", k)).map((r) => r.id);
       if (!ids.length) return { reply: "No researched businesses are waiting for a message. Say “research the top 5” first.", speak: "Nothing researched is waiting. Shall I research some first?" };
       const r = await draftForLeads(ids);
       return { reply: `I wrote ${plural(r.drafted, "message")}. They're waiting for your approval in Vendors; nothing has been sent.${r.errors.length ? ` ${r.errors.length} failed.` : ""}`, speak: `${plural(r.drafted, "message")} written and waiting for your approval. Nothing has been sent.`, actions: [{ label: "Review and approve", href: "/leads?status=drafted" }] };
     }
     case "best": {
       const k = Math.min(10, it.count || 5);
-      const rows = all<{ name: string; category: string; area: string; score: number; status: string; research_status: string; rating: number | null }>("SELECT name, category, area, score, status, research_status, rating FROM leads WHERE status NOT IN ('not_interested','unsubscribed') ORDER BY score DESC, rating DESC LIMIT ?", k);
+      const rows = await all<{ name: string; category: string; area: string; score: number; status: string; research_status: string; rating: number | null }>("SELECT name, category, area, score, status, research_status, rating FROM leads WHERE status NOT IN ('not_interested','unsubscribed') ORDER BY score DESC, rating DESC LIMIT ?", k);
       if (!rows.length) return { reply: "No businesses yet. Try: find restaurants in Hyderabad.", speak: "Your pipeline is empty. Shall I find some businesses?" };
       return { reply: `Your top ${rows.length} by fit score:`, speak: `Your strongest lead is ${rows[0].name.replace(/ \(sample\)$/, "")}, scoring ${rows[0].score}.`, cards: rows.map((r) => ({ title: `${r.name} · ${r.score}`, lines: [`${r.category} · ${r.area}${r.rating ? ` · ${r.rating}★` : ""} · ${r.status.replace(/_/g, " ")}${r.research_status === "done" ? " · researched" : ""}`], href: "/leads", tone: "info" as const })) };
     }
     case "jobs": {
-      const jobs = listJobs().slice(0, 6);
+      const jobs = (await listJobs()).slice(0, 6);
       if (!jobs.length) return { reply: "No discovery jobs yet.", speak: "No discovery jobs yet." };
       return { reply: `Your latest discovery jobs:`, speak: `${plural(s.jobsRunning.length, "job")} running, ${s.jobsPaused.length} paused.`, cards: jobs.map((j) => ({ title: `${j.name}`, lines: [`${j.status} · ${j.found} found · ${j.added} added`], href: "/discovery", tone: j.status === "failed" ? "warn" as const : "info" as const })) };
     }
     case "pause":
     case "resume": {
       const targets = it.intent === "pause" ? s.jobsRunning : s.jobsPaused;
-      for (const j of targets) setJobStatus(j.id, it.intent, user.id);
+      for (const j of targets) await setJobStatus(j.id, it.intent, user.id);
       const msg = targets.length ? `${it.intent === "pause" ? "Paused" : "Resumed"} ${plural(targets.length, "discovery job")}.` : `No ${it.intent === "pause" ? "running" : "paused"} jobs.`;
       return { reply: msg, speak: msg, actions: [{ label: "Discovery", href: "/discovery" }] };
     }
@@ -268,8 +296,14 @@ export async function command(user: User, text: string, history: ChatTurn[] = []
       const t = TOPICS[it.topic || "overview"] || TOPICS.overview;
       return { reply: t.text, speak: t.text, cards: [{ title: t.title, lines: [], href: t.href, tone: "info" }], actions: Object.entries(TOPICS).filter(([k]) => k !== (it.topic || "overview")).slice(0, 4).map(([, v]) => ({ label: v.title, say: `Explain ${v.title.toLowerCase()}` })) };
     }
-    case "send":
-      return { reply: "I never send messages on my own. Open Vendors, read each draft, and press Approve & send. That keeps every message something you've checked.", speak: "For safety, I never send on my own. Please review the drafts in Vendors and approve them.", actions: [{ label: "Review drafts", href: "/leads?status=drafted" }] };
+    case "send": {
+      const drafts = await all<{ id: string }>("SELECT m.id FROM lead_messages m JOIN leads l ON l.id = m.lead_id WHERE m.status = 'draft' AND m.direction = 'out' AND m.needs_human = 0 AND m.channel IN ('email','whatsapp') AND l.demo = 0 ORDER BY m.created_at LIMIT 50");
+      if (!drafts.length || !can(user.role, "approve_send")) return { reply: "I never send messages on my own. Open Vendors, read each draft, and press Approve & send.", speak: "For safety, I never send on my own. Please review the drafts in Vendors and approve them.", actions: [{ label: "Review drafts", href: "/leads?status=drafted" }] };
+      const title = `Send ${plural(drafts.length, "drafted message")}`;
+      const id = await requestApproval({ kind: "request_send", title, payload: { tool: "request_send", input: { message_ids: drafts.map((d) => d.id), reason: "Requested in chat" }, tool_use_id: "" }, requestedBy: user.id });
+      const off = s.sendingOn ? "" : " Sending is switched off right now, so after approval they'll wait in the queue.";
+      return approvalReply(`I can send ${plural(drafts.length, "drafted message")}. Please read them in Vendors first, then approve here.${off}`, [{ approvalId: id, title }]);
+    }
     default: {
       if (it.reply) return { reply: it.reply, speak: it.reply };
       return {

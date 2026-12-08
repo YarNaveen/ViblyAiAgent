@@ -7,4 +7,4 @@ export const POST = authed(async ({ req, user }) => {
   const location = str(b.location, 120);
   if (!query || !location) throw new HttpError(400, "Enter a business type and an area");
   return runSearch(user.id, query, location, Number(b.limit) || 20);
-});
+}, "discover");

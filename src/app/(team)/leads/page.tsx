@@ -18,8 +18,8 @@ type LeadRow = {
 };
 type Data = {
   leads: LeadRow[]; counts: Record<string, number>;
-  config: { places: boolean; email: boolean; llm: boolean; inbound: boolean; publicUrl: string; company: string; from: string; address: string };
-  sending: { sentToday: number; limit: number; waiting: number };
+  config: { places: boolean; discovery?: string; email: boolean; sendingOn?: boolean; llm: boolean; aiReason?: string; inbound: boolean; publicUrl: string; company: string; from: string; address: string };
+  sending: { sentToday: number; limit: number; waiting: number; on?: boolean };
 };
 type Msg = { id: string; direction: "out" | "in"; channel: string; subject: string; body: string; status: string; intent: string | null; needs_human: number; author: string; external_id: string | null; error: string | null; created_at: string };
 type Status = "verified" | "assumption";
@@ -138,8 +138,8 @@ function Leads() {
   const approve = async (ids: string[]) => {
     setBusy("send");
     try {
-      const r = await api<{ sent: number; failed: number; waiting: number }>("/api/leads/approve", { body: { messageIds: ids } });
-      toast(`${r.sent} sent${d.data?.config.email ? "" : " (simulated: no email service set up)"}${r.waiting ? `, ${r.waiting} waiting for tomorrow's limit` : ""}${r.failed ? `, ${r.failed} failed` : ""}`, r.failed ? "error" : "ok");
+      const r = await api<{ sent: number; failed: number; held?: number; waiting: number; note?: string }>("/api/leads/approve", { body: { messageIds: ids } });
+      toast(r.note || `${r.sent} sent${r.held ? `, ${r.held} approved and held` : ""}${r.waiting ? `, ${r.waiting} waiting for tomorrow's limit` : ""}${r.failed ? `, ${r.failed} failed` : ""}`, r.failed ? "error" : "ok");
       setSel(new Set());
       void d.reload();
     } catch (err) {
@@ -152,7 +152,7 @@ function Leads() {
   const cfg = d.data?.config;
   const counts = d.data?.counts || {};
   const current = open ?? (wide ? leads[0]?.id ?? null : null);
-  const setupIssues = cfg ? [cfg.places, cfg.email, cfg.llm, cfg.inbound].filter((x) => !x).length : 0;
+  const setupIssues = cfg ? [cfg.places, cfg.email, cfg.sendingOn !== false, cfg.inbound].filter((x) => !x).length : 0;
   return (
     <div className="flex flex-col gap-3 lg:h-[calc(100vh-32px)]">
       <PageHeader title="Vendors" subtitle="Review, research and message businesses. Nothing is sent until you approve." icon={<Target className="size-5" />}
@@ -160,14 +160,15 @@ function Leads() {
           {cfg && (
             <Popover width={380} trigger={() => (
               <button className={cx("flex h-9 items-center gap-1.5 rounded-[10px] border px-3 text-[12.5px] font-medium", setupIssues ? "border-amber-200 bg-amber-50 text-amber-800" : "border-emerald-200 bg-emerald-50 text-emerald-800")}>
-                {setupIssues ? <AlertTriangle className="size-3.5" /> : <Check className="size-3.5" />}{setupIssues ? "Demo mode" : "Live"}<ChevronDown className="size-3.5" />
+                {setupIssues ? <AlertTriangle className="size-3.5" /> : <Check className="size-3.5" />}{setupIssues ? "Setup needed" : "Live"}<ChevronDown className="size-3.5" />
               </button>
             )}>
               <p className="mb-2 text-[13px] font-medium">Setup</p>
               <div className="flex flex-col gap-1.5 text-[13px]">
-                <Pill ok={cfg.places} on="Google Places connected" off="Sample businesses (add GOOGLE_PLACES_API_KEY)" />
-                <Pill ok={cfg.email} on={`Sending as ${cfg.from}`} off="Emails simulated (add RESEND_API_KEY + OUTREACH_FROM)" />
-                <Pill ok={cfg.llm} on="Claude writes messages" off="Template messages (add ANTHROPIC_API_KEY)" />
+                <Pill ok={cfg.places} on={cfg.discovery === "osm" ? "Finding businesses on OpenStreetMap (free)" : "Google Places connected"} off="Sample businesses (DISCOVERY_SOURCE=demo)" />
+                <Pill ok={cfg.email} on={`Email from ${cfg.from}`} off="No email service: approved emails are held (add RESEND_API_KEY + OUTREACH_FROM)" />
+                <Pill ok={cfg.sendingOn !== false} on="Sending is on" off="Sending is off: approved messages wait (owner turns it on)" />
+                <Pill ok={cfg.llm} on="Claude writes messages" off="Free template messages (Claude needs a key and an AI budget)" />
                 <Pill ok={cfg.inbound} on="Replies arrive automatically" off="Log replies by hand (set INBOUND_EMAIL_SECRET)" />
                 {cfg.email && !cfg.address && <Pill ok={false} on="" off="Add OUTREACH_ADDRESS (your business address in emails)" />}
               </div>
@@ -381,7 +382,7 @@ function LeadDrawer({ id, onClose, onChanged, emailOn, inline }: { id: string; o
                     <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed">{withLink(draft.body) || <span className="text-muted">(No reply written. Write one below.)</span>}</p>
                     <div className="mt-4 flex flex-wrap gap-2">
                       {draft.channel === "email" && l.email && draft.body && (
-                        <Button size="sm" loading={busy === "approve"} icon={<Send className="size-3.5" />} onClick={() => void run("approve", () => api("/api/leads/approve", { body: { messageIds: [draft.id] } }), emailOn ? "Sent" : "Sent (simulated)")}>Approve & send</Button>
+                        <Button size="sm" loading={busy === "approve"} icon={<Send className="size-3.5" />} onClick={() => void run("approve", () => api("/api/leads/approve", { body: { messageIds: [draft.id] } }).then((r) => toast((r as { note?: string }).note || "Sent", "ok")))}>Approve & send</Button>
                       )}
                       {draft.channel === "manual" && wa && <a href={wa} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-[10px] bg-[#25d366] px-3.5 text-xs font-medium text-white"><MessageCircle className="size-3.5" />Open in WhatsApp</a>}
                       {draft.channel === "manual" && <Button size="sm" variant="secondary" loading={busy === "manual"} icon={<Check className="size-3.5" />} onClick={() => void run("manual", () => api(`/api/leads/messages/${draft.id}`, { method: "POST" }), "Marked as sent")}>I sent it</Button>}

@@ -1,21 +1,47 @@
 import crypto from "node:crypto";
 import { env } from "../config";
+import { recordCost } from "../costs";
 import { detectIndustry } from "../playbooks";
 import { readPage, safeUrl } from "../web";
 
 /**
- * Lead discovery. Real mode uses the official Google Places API (New) Text Search; we never
- * scrape Google Maps or directories. Emails and social links are only taken from the
- * business's own public website (robots.txt respected). Demo mode returns clearly-labelled
- * sample businesses with .test emails so the pipeline can be tried without keys.
+ * Lead discovery from permitted sources only:
+ *  - Google Places API (New) Text Search, when GOOGLE_PLACES_API_KEY is set (Google bills it).
+ *  - OpenStreetMap (free, default without a Google key): Nominatim to find the area, Overpass to
+ *    list businesses with matching tags. Data © OpenStreetMap contributors, ODbL; every lead keeps
+ *    its OSM link as source. We follow the usage policies: identified User-Agent, ≤1 request/s.
+ *  - Clearly-labelled sample businesses (DISCOVERY_SOURCE=demo, and in tests).
+ * We never scrape Google Maps or directories. Emails and social links come only from the
+ * business's own public website (robots.txt respected) or the public OSM listing itself.
  */
 
 export type FoundBusiness = {
   place_id: string; name: string; category: string; industry: string; address: string; area: string; phone: string;
   website: string; maps_url: string; rating: number | null; reviews: number | null; description: string; types: string[];
-  source: "google_places" | "demo"; demo: boolean;
+  source: "google_places" | "osm" | "demo"; demo: boolean; email?: string;
 };
 export type Enrichment = { email: string; socials: Record<string, string>; gaps: string[]; score: number; siteOk: boolean };
+
+export type DiscoverySource = "google_places" | "osm" | "demo";
+export function discoverySource(): DiscoverySource {
+  if (env.placesKey) return "google_places";
+  return env.discoverySource === "demo" ? "demo" : "osm";
+}
+export const SOURCE_LABEL: Record<DiscoverySource, string> = {
+  google_places: "Google Places",
+  osm: "OpenStreetMap (free)",
+  demo: "Sample businesses",
+};
+
+/** One page (≤20) of results. Returns the token for the next page, if any. */
+export async function searchPage(textQuery: string, category: string, pageSize: number, pageToken?: string): Promise<{ items: FoundBusiness[]; next?: string }> {
+  const src = discoverySource();
+  if (src === "demo") return { items: pageToken ? [] : demoBusinesses(category, textQuery, pageSize) };
+  if (src === "osm") return osmPage(textQuery, category, pageSize, pageToken);
+  return googlePage(textQuery, category, pageSize, pageToken);
+}
+
+/* --------------------------------- Google --------------------------------- */
 
 const FIELDS = [
   "places.id", "places.displayName", "places.formattedAddress", "places.shortFormattedAddress", "places.nationalPhoneNumber",
@@ -29,14 +55,14 @@ type Place = {
   primaryTypeDisplayName?: { text: string }; types?: string[]; businessStatus?: string; editorialSummary?: { text?: string };
 };
 
-/** One page (≤20) of results. Returns the token for the next page, if any. */
-export async function searchPage(textQuery: string, category: string, pageSize: number, pageToken?: string): Promise<{ items: FoundBusiness[]; next?: string }> {
-  if (!env.placesKey) return { items: pageToken ? [] : demoBusinesses(category, textQuery, pageSize) };
+async function googlePage(textQuery: string, category: string, pageSize: number, pageToken?: string) {
   const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Goog-Api-Key": env.placesKey, "X-Goog-FieldMask": FIELDS },
     body: JSON.stringify({ textQuery, pageSize: Math.min(20, Math.max(1, pageSize)), ...(pageToken ? { pageToken } : {}) }),
   });
+  // Google bills Places requests to your Google Cloud account (monthly free usage applies); we record the count.
+  await recordCost("google_places", "requests", 1, 0, { estimated: true, ref: "text_search" });
   const json = (await res.json().catch(() => ({}))) as { places?: Place[]; nextPageToken?: string; error?: { message?: string } };
   if (!res.ok) throw new Error(`Google Places: ${json.error?.message || res.status}`);
   const items: FoundBusiness[] = [];
@@ -52,6 +78,109 @@ export async function searchPage(textQuery: string, category: string, pageSize: 
     });
   }
   return { items, next: json.nextPageToken };
+}
+
+/* ------------------------------ OpenStreetMap ----------------------------- */
+
+const UA = "ViblyOutreach/0.2 (self-hosted business discovery; respects OSM usage policies)";
+
+/** OSM tag filters for each category we target. Unknown categories fall back to a name search. */
+const OSM_TAGS: [RegExp, string[]][] = [
+  [/jewel/i, ['["shop"="jewelry"]']],
+  [/restaurant|dhaba|biryani|food/i, ['["amenity"="restaurant"]', '["amenity"="fast_food"]']],
+  [/cafe|coffee|tea/i, ['["amenity"="cafe"]']],
+  [/bakery|cake|sweet/i, ['["shop"="bakery"]', '["shop"="confectionery"]', '["shop"="pastry"]']],
+  [/cloth|fashion|boutique|saree|garment|tailor/i, ['["shop"="clothes"]', '["shop"="boutique"]', '["shop"="fashion"]', '["craft"="tailor"]']],
+  [/salon|beauty|spa|parlou?r|hair/i, ['["shop"="beauty"]', '["shop"="hairdresser"]', '["leisure"="spa"]']],
+  [/real ?estate|property|realty/i, ['["office"="estate_agent"]', '["shop"="estate_agent"]']],
+  [/fitness|gym|yoga/i, ['["leisure"="fitness_centre"]', '["leisure"="sports_centre"]["sport"="fitness"]']],
+  [/travel|tour/i, ['["shop"="travel_agency"]', '["office"="travel_agent"]']],
+  [/dent/i, ['["amenity"="dentist"]', '["healthcare"="dentist"]']],
+  [/mobile|phone/i, ['["shop"="mobile_phone"]']],
+  [/optic|spectacle/i, ['["shop"="optician"]']],
+  [/furniture/i, ['["shop"="furniture"]']],
+  [/retail|store|shop|supermarket|kirana/i, ['["shop"="supermarket"]', '["shop"="convenience"]', '["shop"="department_store"]', '["shop"="variety_store"]']],
+];
+
+type OsmEl = { type: "node" | "way" | "relation"; id: number; lat?: number; lon?: number; center?: { lat: number; lon: number }; tags?: Record<string, string> };
+const g = globalThis as unknown as { __osmCache?: Map<string, { at: number; items: FoundBusiness[] }>; __osmLast?: number };
+g.__osmCache ??= new Map();
+
+/** Nominatim and Overpass ask for at most ~1 request per second. */
+async function politeFetch(url: string, init?: RequestInit) {
+  const wait = (g.__osmLast ?? 0) + 1100 - Date.now();
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  g.__osmLast = Date.now();
+  const res = await fetch(url, { ...init, headers: { "User-Agent": UA, Accept: "application/json", ...(init?.headers || {}) }, signal: AbortSignal.timeout(45000) });
+  await recordCost("osm", "requests", 1, 0, { estimated: false, ref: new URL(url).hostname });
+  return res;
+}
+
+async function geocode(place: string) {
+  const res = await politeFetch(`${env.nominatimUrl}/search?${new URLSearchParams({ q: place, format: "jsonv2", limit: "1" })}`);
+  if (!res.ok) throw new Error(`OpenStreetMap could not look up "${place}" (${res.status})`);
+  const [hit] = (await res.json()) as { boundingbox?: string[]; display_name?: string }[];
+  if (!hit?.boundingbox) throw new Error(`OpenStreetMap doesn't know the place "${place}". Try a nearby city name.`);
+  let [s, n, w, e] = hit.boundingbox.map(Number);
+  // Very large areas (a whole state or country) would return too much: focus on the centre.
+  const maxSpan = 0.6;
+  if (n - s > maxSpan) { const c = (n + s) / 2; s = c - maxSpan / 2; n = c + maxSpan / 2; }
+  if (e - w > maxSpan) { const c = (e + w) / 2; w = c - maxSpan / 2; e = c + maxSpan / 2; }
+  return { bbox: `${s},${w},${n},${e}`, label: hit.display_name || place };
+}
+
+function osmFilters(category: string) {
+  const hit = OSM_TAGS.find(([re]) => re.test(category));
+  if (hit) return hit[1].map((t) => `${t}["name"]`);
+  const word = category.replace(/s$/i, "").replace(/[^\p{L}\p{N} ]/gu, "").trim();
+  return word ? [`["name"~"${word}",i]["shop"]`, `["name"~"${word}",i]["amenity"]`, `["name"~"${word}",i]["office"]`] : [];
+}
+
+const osmAddress = (t: Record<string, string>) =>
+  [t["addr:housenumber"], t["addr:street"], t["addr:suburb"] || t["addr:neighbourhood"], t["addr:city"] || t["addr:town"] || t["addr:village"], t["addr:postcode"]].filter(Boolean).join(", ");
+
+async function osmSearch(textQuery: string, category: string): Promise<FoundBusiness[]> {
+  const key = textQuery.toLowerCase();
+  const cached = g.__osmCache!.get(key);
+  if (cached && Date.now() - cached.at < 15 * 60_000) return cached.items;
+  const place = textQuery.split(" in ").slice(1).join(" in ").trim() || textQuery;
+  const filters = osmFilters(category);
+  if (!filters.length) return [];
+  const { bbox } = await geocode(place);
+  const q = `[out:json][timeout:40];(${filters.map((f) => `nwr${f}(${bbox});`).join("")});out center tags 400;`;
+  const res = await politeFetch(env.overpassUrl, { method: "POST", body: new URLSearchParams({ data: q }), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
+  if (!res.ok) throw new Error(`OpenStreetMap search is busy (${res.status}). Try again in a minute.`);
+  const json = (await res.json()) as { elements?: OsmEl[] };
+  const area = place.split(",")[0].trim();
+  const items: FoundBusiness[] = [];
+  for (const el of json.elements || []) {
+    const t = el.tags || {};
+    if (!t.name || t.disused || t["disused:shop"] || t.opening_hours === "closed") continue;
+    const cat = category;
+    const website = t.website || t["contact:website"] || t.url || "";
+    items.push({
+      place_id: `osm_${el.type}_${el.id}`, name: t.name, category: cat,
+      industry: detectIndustry(`${cat} ${t.name} ${t.shop || t.amenity || ""}`) || guessIndustry(cat),
+      address: osmAddress(t) || area, area: t["addr:suburb"] || t["addr:neighbourhood"] || t["addr:city"] || area,
+      phone: (t.phone || t["contact:phone"] || t["contact:mobile"] || "").split(";")[0].trim(),
+      website: /^https?:\/\//i.test(website) ? website : website ? `https://${website}` : "",
+      maps_url: `https://www.openstreetmap.org/${el.type}/${el.id}`, rating: null, reviews: null,
+      description: t.description || "", types: [t.shop, t.amenity, t.office, t.leisure].filter(Boolean) as string[],
+      source: "osm", demo: false, email: (t.email || t["contact:email"] || "").split(";")[0].trim().toLowerCase(),
+    });
+  }
+  // Stable order: businesses with a website/phone first (more to work with), then by name.
+  items.sort((a, b) => Number(Boolean(b.website)) + Number(Boolean(b.phone)) - Number(Boolean(a.website)) - Number(Boolean(a.phone)) || a.name.localeCompare(b.name));
+  g.__osmCache!.set(key, { at: Date.now(), items });
+  return items;
+}
+
+async function osmPage(textQuery: string, category: string, pageSize: number, pageToken?: string) {
+  const all = await osmSearch(textQuery, category);
+  const start = Number(pageToken || 0) || 0;
+  const size = Math.min(20, Math.max(1, pageSize));
+  const items = all.slice(start, start + size);
+  return { items, next: start + size < all.length ? String(start + size) : undefined };
 }
 
 /** Simple one-shot search used by the quick search box. */
@@ -92,6 +221,8 @@ export async function enrich(b: FoundBusiness): Promise<Enrichment> {
       email = emails.find((e) => e.endsWith("@" + domain)) || emails[0] || "";
     }
   }
+  // The business published this address on its own public OpenStreetMap listing.
+  if (!email && b.email && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(b.email)) email = b.email;
   const gaps: string[] = [];
   let score = 30;
   if (!b.website) { gaps.push("No website"); score += 25; } else if (!siteOk) { gaps.push("Website could not be read or looks thin"); score += 15; }
@@ -130,7 +261,8 @@ function demoBusinesses(category: string, textQuery: string, limit: number): Fou
     return {
       place_id: `demo_${crypto.createHash("md5").update(`${name}|${location}`).digest("hex").slice(0, 16)}`,
       name: `${name} (sample)`, category, industry, address: `${10 + seed[0]}, Main Road, ${location}`, area,
-      phone: `+91 9${String(100000000 + (seed.readUInt32BE(0) % 899999999)).slice(0, 9)}`,
+      // Sample data only: no phone number is invented for sample businesses.
+      phone: "",
       website: i % 3 === 0 ? `https://${name.toLowerCase().replace(/[^a-z0-9]+/g, "")}.test` : "",
       maps_url: "", rating: Math.round((3.6 + (seed[1] % 14) / 10) * 10) / 10, reviews: 8 + (seed[2] % 300),
       description: "", types: [], source: "demo", demo: true,

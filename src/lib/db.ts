@@ -1,10 +1,21 @@
 import fs from "node:fs";
 import crypto from "node:crypto";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import postgres from "postgres";
 import { DATA_DIR, DB_PATH, MEDIA_DIR } from "./config";
 
-/** SQLite via Node's built-in driver: no database server needed. */
-const SCHEMA = `
+/**
+ * Database access. Two interchangeable drivers behind one async API:
+ *  - Postgres (Supabase, free plan) when DATABASE_URL is set — the production database.
+ *  - SQLite (Node's built-in driver) otherwise — zero-setup local use and tests.
+ * Queries are written once with `?` placeholders; the Postgres driver rewrites them to $1, $2…
+ * and makes LIKE case-insensitive (ILIKE) to match SQLite. Timestamps are ISO-8601 TEXT and
+ * booleans are 0/1 INTEGER in both, so rows look identical whichever driver is active.
+ */
+
+/* --------------------------------- Schema --------------------------------- */
+
+const TABLES = `
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL
 );
@@ -43,69 +54,191 @@ CREATE TABLE IF NOT EXISTS research_reports (
   id TEXT PRIMARY KEY, lead_id TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued', report TEXT NOT NULL DEFAULT '{}',
   sources TEXT NOT NULL DEFAULT '[]', engine TEXT NOT NULL DEFAULT '', error TEXT, requested_by TEXT, created_at TEXT NOT NULL, finished_at TEXT
 );
+CREATE TABLE IF NOT EXISTS approvals (
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, payload TEXT NOT NULL DEFAULT '{}', status TEXT NOT NULL DEFAULT 'pending',
+  requested_by TEXT NOT NULL, run_id TEXT, decided_by TEXT, decided_at TEXT, result TEXT, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS cost_ledger (
+  id TEXT PRIMARY KEY, provider TEXT NOT NULL, unit TEXT NOT NULL, quantity REAL NOT NULL DEFAULT 0, usd REAL NOT NULL DEFAULT 0,
+  estimated INTEGER NOT NULL DEFAULT 1, ref TEXT, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS rate_limits (bucket TEXT PRIMARY KEY, count INTEGER NOT NULL, reset_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS consents (
+  id TEXT PRIMARY KEY, lead_id TEXT NOT NULL, channel TEXT NOT NULL, address TEXT NOT NULL DEFAULT '', basis TEXT NOT NULL,
+  text_version TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', ip TEXT, captured_at TEXT NOT NULL, withdrawn_at TEXT
+);
+CREATE TABLE IF NOT EXISTS contact_suppressions (
+  channel TEXT NOT NULL, address TEXT NOT NULL, reason TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (channel, address)
+);
+CREATE TABLE IF NOT EXISTS agent_runs (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL, status TEXT NOT NULL, messages TEXT NOT NULL DEFAULT '[]', error TEXT,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL);
+`;
+
+/** Columns added after the first release; applied to existing databases on start-up (idempotent). */
+const ADDED_COLUMNS: [string, string][] = [
+  ["leads", "job_id TEXT"], ["leads", "source TEXT NOT NULL DEFAULT 'manual'"], ["leads", "source_ref TEXT NOT NULL DEFAULT ''"],
+  ["leads", "country TEXT NOT NULL DEFAULT ''"], ["leads", "state TEXT NOT NULL DEFAULT ''"], ["leads", "city TEXT NOT NULL DEFAULT ''"],
+  ["leads", "description TEXT NOT NULL DEFAULT ''"], ["leads", "research_status TEXT NOT NULL DEFAULT 'none'"], ["leads", "discovered_at TEXT"],
+  ["leads", "whatsapp TEXT NOT NULL DEFAULT ''"], ["leads", "followups INTEGER NOT NULL DEFAULT 0"],
+  // Existing accounts become owners; new teammates get the role chosen when they are added.
+  ["users", "role TEXT NOT NULL DEFAULT 'owner'"], ["users", "session_version INTEGER NOT NULL DEFAULT 0"],
+  ["lead_messages", "approved_by TEXT"], ["lead_messages", "approved_at TEXT"], ["lead_messages", "kind TEXT NOT NULL DEFAULT 'first'"],
+];
+
+const INDEXES = `
 CREATE INDEX IF NOT EXISTS idx_research_lead ON research_reports(lead_id, created_at);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_leads_place ON leads(place_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_leads_token ON leads(token);
 CREATE INDEX IF NOT EXISTS idx_leads_status ON leads(status, updated_at);
 CREATE INDEX IF NOT EXISTS idx_lead_messages ON lead_messages(lead_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_leads_job ON leads(job_id);
+CREATE INDEX IF NOT EXISTS idx_approvals_status ON approvals(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_cost_created ON cost_ledger(created_at);
+CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at);
 `;
 
-type Row = Record<string, unknown>;
-const g = globalThis as unknown as { __outreachDb?: DatabaseSync };
+/* --------------------------------- Drivers -------------------------------- */
 
-/** Columns added after the first release; applied to existing databases on start-up. */
-const ADDED_COLUMNS: [string, string][] = [
-  ["leads", "job_id TEXT"], ["leads", "source TEXT NOT NULL DEFAULT 'manual'"], ["leads", "source_ref TEXT NOT NULL DEFAULT ''"],
-  ["leads", "country TEXT NOT NULL DEFAULT ''"], ["leads", "state TEXT NOT NULL DEFAULT ''"], ["leads", "city TEXT NOT NULL DEFAULT ''"],
-  ["leads", "description TEXT NOT NULL DEFAULT ''"], ["leads", "research_status TEXT NOT NULL DEFAULT 'none'"], ["leads", "discovered_at TEXT"],
-];
-function migrate(d: DatabaseSync) {
+type Row = Record<string, unknown>;
+export type Param = string | number | boolean | null | undefined;
+type Driver = {
+  kind: "postgres" | "sqlite";
+  all(sql: string, p: Param[]): Promise<Row[]>;
+  run(sql: string, p: Param[]): Promise<number>;
+  exec(sql: string): Promise<void>;
+  close(): Promise<void>;
+};
+
+const statements = (s: string) => s.split(";").map((x) => x.trim()).filter(Boolean);
+
+function sqliteDriver(file: string): Driver {
+  const d = new DatabaseSync(file);
+  d.exec("PRAGMA journal_mode = WAL;");
+  const v = (p: Param[]) => p.map((x) => (x === undefined ? null : typeof x === "boolean" ? (x ? 1 : 0) : x)) as SQLInputValue[];
+  return {
+    kind: "sqlite",
+    all: async (sql, p) => d.prepare(sql).all(...v(p)) as Row[],
+    run: async (sql, p) => Number(d.prepare(sql).run(...v(p)).changes),
+    exec: async (sql) => d.exec(sql),
+    close: async () => d.close(),
+  };
+}
+
+/** `?` → `$n` outside quoted strings; LIKE → ILIKE (SQLite's LIKE is case-insensitive). */
+export function toPostgres(sql: string) {
+  let out = "", i = 0, quote: string | null = null;
+  for (const ch of sql) {
+    if (quote) { out += ch; if (ch === quote) quote = null; continue; }
+    if (ch === "'" || ch === '"') { quote = ch; out += ch; continue; }
+    out += ch === "?" ? `$${++i}` : ch;
+  }
+  return out.replace(/\bLIKE\b/g, "ILIKE");
+}
+
+function postgresDriver(url: string): Driver {
+  const num = (x: string) => (x == null ? x : Number(x));
+  const sql = postgres(url, {
+    max: Number(process.env.DATABASE_POOL || 4),
+    idle_timeout: 30,
+    connect_timeout: 20,
+    ssl: /localhost|127\.0\.0\.1/.test(url) ? false : "require",
+    prepare: false, // works through Supabase's poolers in both session and transaction mode
+    onnotice: () => {},
+    // COUNT(*) returns int8 and SUM/AVG return numeric: hand them back as JS numbers like SQLite does.
+    types: {
+      int8: { to: 20, from: [20], serialize: (x: number) => String(x), parse: num },
+      numeric: { to: 1700, from: [1700], serialize: (x: number) => String(x), parse: num },
+    },
+  });
+  const v = (p: Param[]) => p.map((x) => (x === undefined ? null : typeof x === "boolean" ? (x ? 1 : 0) : x)) as (string | number | null)[];
+  return {
+    kind: "postgres",
+    all: async (q, p) => [...(await sql.unsafe(toPostgres(q), v(p)))] as Row[],
+    run: async (q, p) => (await sql.unsafe(toPostgres(q), v(p))).count,
+    exec: async (q) => { for (const s of statements(q)) await sql.unsafe(s); },
+    close: async () => sql.end({ timeout: 5 }),
+  };
+}
+
+const g = globalThis as unknown as { __viblyDb?: Promise<Driver> };
+
+async function open(): Promise<Driver> {
+  const url = process.env.DATABASE_URL?.trim();
+  if (url) {
+    const d = postgresDriver(url);
+    await d.exec(TABLES.replace(/\bREAL\b/g, "DOUBLE PRECISION"));
+    for (const [table, col] of ADDED_COLUMNS) await d.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col}`);
+    await d.exec(INDEXES);
+    return d;
+  }
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const d = sqliteDriver(DB_PATH);
+  await d.exec(TABLES);
   for (const [table, col] of ADDED_COLUMNS) {
     const name = col.split(" ")[0];
-    const cols = d.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
-    if (!cols.some((c) => c.name === name)) d.exec(`ALTER TABLE ${table} ADD COLUMN ${col}`);
+    const cols = (await d.all(`PRAGMA table_info(${table})`, [])) as { name: string }[];
+    if (!cols.some((c) => c.name === name)) await d.exec(`ALTER TABLE ${table} ADD COLUMN ${col}`);
   }
-  d.exec("CREATE INDEX IF NOT EXISTS idx_leads_job ON leads(job_id)");
+  await d.exec(INDEXES);
+  return d;
 }
 
-export function db(): DatabaseSync {
-  if (!g.__outreachDb) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    fs.mkdirSync(MEDIA_DIR, { recursive: true });
-    const d = new DatabaseSync(DB_PATH);
-    d.exec("PRAGMA journal_mode = WAL;");
-    d.exec(SCHEMA);
-    migrate(d);
-    g.__outreachDb = d;
-  }
-  return g.__outreachDb;
+/** The shared connection (created once per server process, schema ensured on first use). */
+export function db(): Promise<Driver> {
+  fs.mkdirSync(MEDIA_DIR, { recursive: true });
+  if (!g.__viblyDb) g.__viblyDb = open().catch((e) => { g.__viblyDb = undefined; throw e; });
+  return g.__viblyDb;
+}
+export const dbKind = () => (process.env.DATABASE_URL?.trim() ? "postgres" : "sqlite") as "postgres" | "sqlite";
+/** Test helper: close and forget the connection. */
+export async function closeDb() {
+  const d = g.__viblyDb;
+  g.__viblyDb = undefined;
+  if (d) await (await d).close();
 }
 
-export const all = <T = Row>(sql: string, ...p: SQLInputValue[]) => db().prepare(sql).all(...p) as T[];
-export const get = <T = Row>(sql: string, ...p: SQLInputValue[]) => db().prepare(sql).get(...p) as T | undefined;
-export const run = (sql: string, ...p: SQLInputValue[]) => db().prepare(sql).run(...p);
+/* --------------------------------- Helpers -------------------------------- */
+
+export const all = async <T = Row>(sql: string, ...p: Param[]) => (await (await db()).all(sql, p)) as T[];
+export const get = async <T = Row>(sql: string, ...p: Param[]) => (await all<T>(sql, ...p))[0] as T | undefined;
+export const run = async (sql: string, ...p: Param[]) => (await db()).run(sql, p);
+/** COUNT(*)-style helper: `SELECT COUNT(*) n …` → number. */
+export const count = async (sql: string, ...p: Param[]) => Number((await get<{ n: number }>(sql, ...p))?.n ?? 0);
 
 export const uid = (prefix = "") => prefix + crypto.randomUUID().replace(/-/g, "").slice(0, 20);
 export const now = () => new Date().toISOString();
 
-function encode(v: unknown): SQLInputValue {
+function encode(v: unknown): Param {
   if (v === undefined || v === null) return null;
   if (typeof v === "boolean") return v ? 1 : 0;
   if (typeof v === "object") return JSON.stringify(v);
-  return v as SQLInputValue;
+  return v as Param;
 }
-export function insert(table: string, data: Record<string, unknown>) {
+export async function insert(table: string, data: Record<string, unknown>) {
   const keys = Object.keys(data);
-  run(`INSERT INTO ${table} (${keys.join(",")}) VALUES (${keys.map(() => "?").join(",")})`, ...keys.map((k) => encode(data[k])));
+  await run(`INSERT INTO ${table} (${keys.join(",")}) VALUES (${keys.map(() => "?").join(",")})`, ...keys.map((k) => encode(data[k])));
 }
-export function update(table: string, id: string, data: Record<string, unknown>) {
+export async function update(table: string, id: string, data: Record<string, unknown>) {
   const keys = Object.keys(data);
-  if (keys.length) run(`UPDATE ${table} SET ${keys.map((k) => `${k} = ?`).join(", ")} WHERE id = ?`, ...keys.map((k) => encode(data[k])), id);
+  if (keys.length) await run(`UPDATE ${table} SET ${keys.map((k) => `${k} = ?`).join(", ")} WHERE id = ?`, ...keys.map((k) => encode(data[k])), id);
 }
 export function parseJson<T>(s: unknown, fallback: T): T {
   if (typeof s !== "string" || !s) return fallback;
   try { return JSON.parse(s) as T; } catch { return fallback; }
 }
-export function audit(actor: "user" | "agent" | "admin" | "system", action: string, userId: string | null, target?: string, data?: unknown) {
-  insert("audit_logs", { id: uid("al_"), user_id: userId, actor, action, target: target ?? null, data: data ?? {}, created_at: now() });
+export async function audit(actor: "user" | "agent" | "admin" | "system", action: string, userId: string | null, target?: string, data?: unknown) {
+  await insert("audit_logs", { id: uid("al_"), user_id: userId, actor, action, target: target ?? null, data: data ?? {}, created_at: now() });
+}
+
+/** Small key/value store for settings changed from the app (e.g. sending on/off, AI budget). */
+export async function getSetting<T>(key: string, fallback: T): Promise<T> {
+  const r = await get<{ value: string }>("SELECT value FROM settings WHERE key = ?", key);
+  return r ? parseJson<T>(r.value, fallback) : fallback;
+}
+export async function setSetting(key: string, value: unknown) {
+  const t = now();
+  await run("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at", key, JSON.stringify(value), t);
 }

@@ -3,11 +3,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { DATA_DIR } from "./config";
 import { get } from "./db";
+import type { Role } from "./rbac";
 
 /** Team login for the outreach dashboard. Vendors never log in: they use their personal link. */
 export const SESSION_COOKIE = "vo_session";
 const SESSION_DAYS = 30;
-export type User = { id: string; email: string; name: string; created_at: string };
+export type User = { id: string; email: string; name: string; role: Role; created_at: string };
 
 let cached: string | null = null;
 function secret() {
@@ -33,17 +34,18 @@ export function verifyPassword(pw: string, stored: string) {
   return known.length === test.length && crypto.timingSafeEqual(known, test);
 }
 
-export function createSessionToken(userId: string) {
-  const payload = Buffer.from(JSON.stringify({ uid: userId, exp: Date.now() + SESSION_DAYS * 864e5 })).toString("base64url");
+/** `sv` is the user's session version: bumping it signs that user out everywhere. */
+export function createSessionToken(userId: string, sessionVersion = 0) {
+  const payload = Buffer.from(JSON.stringify({ uid: userId, sv: sessionVersion, exp: Date.now() + SESSION_DAYS * 864e5 })).toString("base64url");
   return `${payload}.${sign(payload)}`;
 }
-function readSessionToken(token: string | null) {
+export function readSessionToken(token: string | null): { uid: string; sv: number } | null {
   if (!token) return null;
   const [payload, sig] = token.split(".");
   if (!payload || !sig || !same(sign(payload), sig)) return null;
   try {
-    const { uid, exp } = JSON.parse(Buffer.from(payload, "base64url").toString());
-    return typeof uid === "string" && exp > Date.now() ? uid : null;
+    const { uid, sv, exp } = JSON.parse(Buffer.from(payload, "base64url").toString());
+    return typeof uid === "string" && exp > Date.now() ? { uid, sv: Number(sv) || 0 } : null;
   } catch {
     return null;
   }
@@ -59,8 +61,11 @@ function readCookie(req: Request, name: string) {
   }
   return null;
 }
-export function userFromRequest(req: Request): User | null {
-  const id = readSessionToken(readCookie(req, SESSION_COOKIE));
-  return id ? get<User>("SELECT id, email, name, created_at FROM users WHERE id = ?", id) ?? null : null;
+export async function userFromRequest(req: Request): Promise<User | null> {
+  const s = readSessionToken(readCookie(req, SESSION_COOKIE));
+  if (!s) return null;
+  const u = await get<User & { session_version: number }>("SELECT id, email, name, role, session_version, created_at FROM users WHERE id = ?", s.uid);
+  if (!u || Number(u.session_version || 0) !== s.sv) return null;
+  return { id: u.id, email: u.email, name: u.name, role: u.role, created_at: u.created_at };
 }
-export const hasUsers = () => Boolean(get("SELECT id FROM users LIMIT 1"));
+export const hasUsers = async () => Boolean(await get("SELECT id FROM users LIMIT 1"));

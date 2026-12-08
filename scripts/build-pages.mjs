@@ -16,7 +16,7 @@ import { execSync } from "node:child_process";
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "..");
 const inPlace = process.argv.includes("--in-place");
 const base = (process.env.PAGES_BASE || "/ViblyAiAgent").replace(/\/$/, "");
-const SKIP = new Set(["node_modules", ".next", ".git", "data", "out", "out-pages", ".pages-build"]);
+const SKIP = new Set(["node_modules", ".next", ".git", "data", "out", "out-pages", ".pages-build", ".env.local", ".env"]);
 
 let dir = root;
 if (!inPlace) {
@@ -29,7 +29,7 @@ if (!inPlace) {
 const rm = (p) => fs.rmSync(path.join(dir, p), { recursive: true, force: true });
 
 // Server-only parts are not part of the static preview.
-for (const p of ["src/app/api", "src/proxy.ts", "src/middleware.ts", "src/app/join", "src/app/s", "src/app/u"]) rm(p);
+for (const p of ["src/app/api", "src/proxy.ts", "src/middleware.ts", "src/instrumentation.ts", "src/app/join", "src/app/s", "src/app/u", "tests", "vitest.config.ts"]) rm(p);
 
 // Turn on the in-browser backend.
 fs.writeFileSync(path.join(dir, "src/demo/boot.tsx"), `"use client";

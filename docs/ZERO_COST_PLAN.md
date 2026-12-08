@@ -6,6 +6,19 @@
 
 Where this document conflicts with the other docs, this document wins.
 
+## Implementation status (2026-12-08)
+
+Phases 1–6 are implemented in code, all at zero cost:
+
+- **1 Safety:** roles (owner/admin/operator/viewer), sending kill switch (off by default), no simulated sends, rate limits, generic errors with ref ids, consent records, CI (lint, types, tests, audit).
+- **2 Data:** Supabase Postgres via `DATABASE_URL` (SQLite fallback), in-process worker, existing local data copied (127 rows).
+- **3 Agent:** Claude tool loop with zod-validated tools, per-role tool lists, approval cards that pause and resume; free rule-based assistant also uses approvals. AI budget $0 by default; cost ledger.
+- **4 Discovery & WhatsApp:** OpenStreetMap discovery (Nominatim + Overpass) with attribution; wa.me links; optional WhatsApp Cloud API webhook (signed, STOP handling, 24 h window).
+- **5 Follow-ups & reports:** follow-up drafts after `FOLLOWUP_DAYS`, CSV export, system status, notifications in the assistant briefing.
+- **6 Media:** Supabase Storage when `SUPABASE_SERVICE_ROLE_KEY` is set (else local disk), file type sniffing.
+
+Still needs the owner's own free accounts/keys to go live: Resend (verified domain), WhatsApp number / Cloud API, Supabase service key for storage, and a public host (`PUBLIC_BASE_URL`).
+
 Free-tier limits below were read from the vendors' pricing pages on 2026-12-08. They change, so re-check them before relying on a number.
 
 ## 1. Stack

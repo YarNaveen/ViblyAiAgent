@@ -1,29 +1,73 @@
 import path from "node:path";
 
-/** Runtime configuration. Every provider is optional: without a key that step runs in demo mode. */
+/** Runtime configuration. Every provider is optional: without a key that step runs in free mode. */
 export const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), "data");
 export const MEDIA_DIR = path.join(DATA_DIR, "media");
 export const DB_PATH = path.join(DATA_DIR, "outreach.db");
 
+const bool = (v: string | undefined, fallback: boolean) => (v == null || v === "" ? fallback : /^(1|true|yes|on)$/i.test(v.trim()));
+const num = (v: string | undefined, fallback: number) => (v == null || v === "" || Number.isNaN(Number(v)) ? fallback : Number(v));
+
 export const env = {
   anthropicModel: process.env.ANTHROPIC_MODEL || "claude-opus-5-5",
   hasAnthropic: Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN),
+  /**
+   * Monthly spending cap for Claude, in US dollars. 0 (the default) = free template mode:
+   * the app never calls Claude, even when a key is present. Can be changed in the app by an owner.
+   */
+  aiBudgetUsd: num(process.env.AI_BUDGET_USD, 0),
   publicBaseUrl: process.env.PUBLIC_BASE_URL || "",
   placesKey: process.env.GOOGLE_PLACES_API_KEY || "",
+  /** Free business discovery from OpenStreetMap when no Google key is set ("osm"), or sample data ("demo"). */
+  discoverySource: (process.env.DISCOVERY_SOURCE || "").toLowerCase(),
+  overpassUrl: process.env.OVERPASS_URL || "https://overpass-api.de/api/interpreter",
+  nominatimUrl: process.env.NOMINATIM_URL || "https://nominatim.openstreetmap.org",
   resendKey: process.env.RESEND_API_KEY || "",
+  resendWebhookSecret: process.env.RESEND_WEBHOOK_SECRET || "",
   outreachFrom: process.env.OUTREACH_FROM || "",
   outreachReplyTo: process.env.OUTREACH_REPLY_TO || "",
-  outreachCompany: process.env.OUTREACH_COMPANY || "MarketMitra AI",
+  outreachCompany: process.env.OUTREACH_COMPANY || "Vibly",
   outreachAddress: process.env.OUTREACH_ADDRESS || "",
-  outreachDailyLimit: Number(process.env.OUTREACH_DAILY_LIMIT || 40),
+  /** Resend's free plan allows 100 emails a day; stay safely under it. */
+  outreachDailyLimit: Math.min(num(process.env.OUTREACH_DAILY_LIMIT, 40), 100),
+  /**
+   * Master switch for anything leaving the server (email, WhatsApp). Off by default: approved
+   * messages wait in the queue until an owner turns sending on. Can be changed in the app.
+   */
+  sendingEnabled: bool(process.env.OUTREACH_SENDING_ENABLED, false),
   inboundSecret: process.env.INBOUND_EMAIL_SECRET || "",
-  /** Where vendors go after giving their details (e.g. your main MarketMitra app). Optional. */
+  /** Days without a reply before a follow-up draft is prepared (still needs approval). 0 = off. */
+  followupDays: num(process.env.FOLLOWUP_DAYS, 4),
+  maxFollowups: num(process.env.MAX_FOLLOWUPS, 1),
+  /** WhatsApp Cloud API (official). Without a token, WhatsApp runs in free click-to-chat mode only. */
+  whatsappNumber: (process.env.WHATSAPP_NUMBER || "").replace(/[^\d]/g, ""),
+  whatsappToken: process.env.WHATSAPP_TOKEN || "",
+  whatsappPhoneId: process.env.WHATSAPP_PHONE_NUMBER_ID || "",
+  whatsappAppSecret: process.env.WHATSAPP_APP_SECRET || "",
+  whatsappVerifyToken: process.env.WHATSAPP_VERIFY_TOKEN || "",
+  /** Supabase Storage for media (free 1 GB). Without these, media stays on the local disk. */
+  supabaseUrl: (process.env.SUPABASE_URL || "").replace(/\/$/, ""),
+  supabaseServiceKey: process.env.SUPABASE_SERVICE_ROLE_KEY || "",
+  supabaseBucket: process.env.SUPABASE_BUCKET || "media",
+  loginAttempts: num(process.env.LOGIN_RATE_LIMIT, 10),
+  /** Where vendors go after giving their details (e.g. your main website). Optional. */
   mainAppUrl: process.env.MAIN_APP_URL || "",
 };
 
-/** Plans the AI may quote to vendors. Keep in sync with what you actually sell. */
+/**
+ * Prices the AI may quote to businesses in messages (sales copy, not billing: the app takes no
+ * payments). Keep in sync with what you actually sell.
+ */
 export const PLANS = [
   { name: "Starter Campaign", priceInr: 499, period: "per campaign", features: ["2 promotional posters", "1 short promotional video", "2 captions"] },
   { name: "Business Growth", priceInr: 1499, period: "per month", features: ["8 posters", "2 short videos", "Captions, hashtags and a monthly content calendar"] },
   { name: "Marketing Pro", priceInr: 3999, period: "per month", features: ["12 posters", "4 videos", "Stories, strategy and priority revisions"] },
 ];
+
+/** Claude list prices per million tokens (input, output), used for the cost ledger and budget. */
+export const MODEL_PRICES: Record<string, { input: number; output: number }> = {
+  "claude-opus-5-5": { input: 4, output: 20 },
+  "claude-sonnet-5-5": { input: 2, output: 10 },
+  "claude-haiku-5-5": { input: 0.1, output: 0.5 },
+  "claude-fable-5-2": { input: 8, output: 40 },
+};

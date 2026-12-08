@@ -9,7 +9,7 @@ import { api, useApi } from "@/lib/client";
 import { svgUrl } from "@/lib/svg";
 
 type Demo = { id: string; title: string; kind: "video" | "image"; url: string };
-type PublicLead = { lead: { name: string; category: string; industry: string; area: string; pitch: { headline?: string; tagline?: string }; status: string; demo: boolean }; company: string; demos: Demo[] };
+type PublicLead = { lead: { name: string; category: string; industry: string; area: string; pitch: { headline?: string; tagline?: string }; status: string; demo: boolean }; company: string; whatsapp?: string; demos: Demo[] };
 
 const PALETTE: Record<string, { primary: string; secondary: string; accent: string; font: string }> = {
   jewellery: { primary: "#B8325A", secondary: "#1F1147", accent: "#E9C46A", font: "Playfair Display" },
@@ -106,6 +106,7 @@ export default function SamplePage({ params }: { params: Promise<{ token: string
           {l.status === "onboarded" ? "Thanks, we have your details" : "Yes, I'm interested"}
           <span className="grid size-11 place-items-center rounded-full bg-white/25 transition duration-300 group-hover:rotate-45">{busy ? <Loader2 className="size-5 animate-spin" /> : <ArrowUpRight className="size-5" />}</span>
         </button>
+        {d.data?.whatsapp && <a href={d.data.whatsapp} target="_blank" rel="noreferrer" className="mx-auto mt-3 flex h-12 w-full max-w-[420px] items-center justify-center rounded-[10px] bg-[#25d366] text-[15px] font-medium text-white">Chat with us on WhatsApp</a>}
         <ul className="mt-6 flex flex-wrap justify-center gap-x-6 gap-y-2 text-[14px] text-[var(--l-body)]">
           <li className="flex items-center gap-1.5"><Check className="size-4" />Free sample first</li>
           <li className="flex items-center gap-1.5"><ShieldCheck className="size-4" />You approve everything first</li>

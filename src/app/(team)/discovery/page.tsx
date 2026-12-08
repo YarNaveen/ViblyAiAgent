@@ -12,7 +12,7 @@ type Job = {
   cursor: { cat: number; taken: number }; found: number; added: number; skipped: number; filtered: number; error: string | null;
   created_at: string; started_at: string | null; finished_at: string | null; updated_at: string;
 };
-type Data = { jobs: Job[]; categories: string[]; live: boolean };
+type Data = { jobs: Job[]; categories: string[]; live: boolean; source?: string; sourceLabel?: string };
 
 const TONE: Record<string, "gray" | "blue" | "amber" | "green" | "red"> = { draft: "gray", running: "blue", paused: "amber", completed: "green", failed: "red", cancelled: "gray" };
 const EMPTY = { name: "", country: "India", state: "", city: "", keywords: "", perCategory: "20", website: "any", social: "any", minRating: "", minReviews: "", maxReviews: "" };
@@ -80,7 +80,9 @@ export default function DiscoveryPage() {
   return (
     <div className="flex flex-col gap-4 lg:h-[calc(100vh-32px)]">
       <PageHeader title="Discovery" subtitle="Find businesses by area and category. Nothing is sent: results land in Vendors for review." icon={<Radar className="size-5" />}
-        actions={d.data && !d.data.live && <span className="rounded-[10px] border border-amber-200 bg-amber-50 px-3 py-1.5 text-[12px] font-medium text-amber-800" title="Add GOOGLE_PLACES_API_KEY to discover real businesses">Sample data</span>} />
+        actions={d.data && (d.data.live
+          ? <a href={d.data.source === "osm" ? "https://www.openstreetmap.org/copyright" : undefined} target="_blank" rel="noreferrer" className="rounded-[10px] border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[12px] font-medium text-emerald-800">{d.data.source === "osm" ? "Data © OpenStreetMap contributors" : d.data.sourceLabel || "Live data"}</a>
+          : <span className="rounded-[10px] border border-amber-200 bg-amber-50 px-3 py-1.5 text-[12px] font-medium text-amber-800" title="DISCOVERY_SOURCE=demo is set">Sample data</span>)} />
 
       <StatRow>
         <StatCard icon={<Radar />} label="Discovery jobs" value={jobs.length} tone="blue" sub={`${jobs.filter((j) => j.status === "running").length} running`} />

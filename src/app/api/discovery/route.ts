@@ -1,8 +1,11 @@
 import { authed, body, str, HttpError } from "@/lib/api";
 import { createJob, listJobs, setJobStatus, TARGET_CATEGORIES, type Filters } from "@/lib/discovery";
-import { env } from "@/lib/config";
+import { discoverySource, SOURCE_LABEL } from "@/lib/outreach/find";
 
-export const GET = authed(() => ({ jobs: listJobs(), categories: TARGET_CATEGORIES, live: Boolean(env.placesKey) }));
+export const GET = authed(async () => {
+  const source = discoverySource();
+  return { jobs: await listJobs(), categories: TARGET_CATEGORIES, live: source !== "demo", source, sourceLabel: SOURCE_LABEL[source] };
+});
 
 /** Create a discovery job; with start=true it begins immediately. Discovery never contacts anyone. */
 export const POST = authed(async ({ req, user }) => {
@@ -20,7 +23,7 @@ export const POST = authed(async ({ req, user }) => {
     social: ["has", "none"].includes(String(f.social)) ? (f.social as Filters["social"]) : "any",
     minRating: num(f.minRating), minReviews: num(f.minReviews), maxReviews: num(f.maxReviews),
   };
-  let job = createJob(user.id, { name: str(b.name, 120), country, state, city, categories, keywords: str(b.keywords, 120), filters, perCategory: Number(b.perCategory) || 20 });
-  if (b.start) job = setJobStatus(job.id, "start", user.id);
+  let job = await createJob(user.id, { name: str(b.name, 120), country, state, city, categories, keywords: str(b.keywords, 120), filters, perCategory: Number(b.perCategory) || 20 });
+  if (b.start) job = await setJobStatus(job.id, "start", user.id);
   return { job };
-});
+}, "discover");

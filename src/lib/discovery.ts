@@ -1,7 +1,6 @@
 import crypto from "node:crypto";
-import { env } from "./config";
 import { all, audit, get, insert, now, parseJson, uid, update } from "./db";
-import { enrich, searchPage, type Enrichment, type FoundBusiness } from "./outreach/find";
+import { discoverySource, enrich, searchPage, type Enrichment, type FoundBusiness } from "./outreach/find";
 
 /**
  * AI Business Discovery Engine: saved search jobs (location + categories + filters) that run in
@@ -26,35 +25,35 @@ export const TARGET_CATEGORIES = [
 
 export const jobView = (j: DiscoveryJob) => ({
   ...j, categories: parseJson<string[]>(j.categories, []), filters: { ...DEFAULT_FILTERS, ...parseJson<Partial<Filters>>(j.filters, {}) }, cursor: parseJson<Cursor>(j.cursor, { cat: 0, taken: 0 }),
-  location: [j.city, j.state, j.country].filter(Boolean).join(", "), live: !env.placesKey ? "demo" : "google_places",
+  location: [j.city, j.state, j.country].filter(Boolean).join(", "), live: discoverySource(),
 });
 const getJob = (id: string) => get<DiscoveryJob>("SELECT * FROM discovery_jobs WHERE id = ?", id);
 
-export function createJob(userId: string, input: { name?: string; country: string; state: string; city: string; categories: string[]; keywords: string; filters: Partial<Filters>; perCategory: number }) {
+export async function createJob(userId: string, input: { name?: string; country: string; state: string; city: string; categories: string[]; keywords: string; filters: Partial<Filters>; perCategory: number }) {
   const id = uid("dj_");
   const t = now();
   const where = [input.city, input.state, input.country].filter(Boolean).join(", ");
-  insert("discovery_jobs", {
+  await insert("discovery_jobs", {
     id, created_by: userId, name: input.name || `${input.categories.slice(0, 2).join(", ")}${input.categories.length > 2 ? ` +${input.categories.length - 2}` : ""} · ${where}`,
     country: input.country, state: input.state, city: input.city, categories: input.categories, keywords: input.keywords,
     filters: { ...DEFAULT_FILTERS, ...input.filters }, per_category: Math.max(1, Math.min(60, input.perCategory || 20)), status: "draft",
     cursor: { cat: 0, taken: 0 }, created_at: t, updated_at: t,
   });
-  audit("admin", "discovery.create", userId, id);
-  return getJob(id)!;
+  await audit("admin", "discovery.create", userId, id);
+  return (await getJob(id))!;
 }
 
-export function setJobStatus(id: string, action: "start" | "pause" | "resume" | "cancel", userId: string) {
-  const j = getJob(id);
+export async function setJobStatus(id: string, action: "start" | "pause" | "resume" | "cancel", userId: string) {
+  const j = await getJob(id);
   if (!j) throw new Error("Job not found");
   const t = now();
-  if ((action === "start" || action === "resume") && ["draft", "paused", "failed"].includes(j.status)) update("discovery_jobs", id, { status: "running", error: null, started_at: j.started_at || t, updated_at: t });
-  else if (action === "pause" && j.status === "running") update("discovery_jobs", id, { status: "paused", updated_at: t });
-  else if (action === "cancel" && !["completed", "cancelled"].includes(j.status)) update("discovery_jobs", id, { status: "cancelled", finished_at: t, updated_at: t });
+  if ((action === "start" || action === "resume") && ["draft", "paused", "failed"].includes(j.status)) await update("discovery_jobs", id, { status: "running", error: null, started_at: j.started_at || t, updated_at: t });
+  else if (action === "pause" && j.status === "running") await update("discovery_jobs", id, { status: "paused", updated_at: t });
+  else if (action === "cancel" && !["completed", "cancelled"].includes(j.status)) await update("discovery_jobs", id, { status: "cancelled", finished_at: t, updated_at: t });
   else throw new Error(`Can't ${action} a ${j.status} job`);
-  audit("admin", `discovery.${action}`, userId, id);
-  kickDiscovery();
-  return getJob(id)!;
+  await audit("admin", `discovery.${action}`, userId, id);
+  void kickDiscovery();
+  return (await getJob(id))!;
 }
 
 /* --------------------------------- Runner --------------------------------- */
@@ -62,16 +61,16 @@ export function setJobStatus(id: string, action: "start" | "pause" | "resume" | 
 const g = globalThis as unknown as { __discoveryRunning?: boolean };
 
 /** Starts the background loop if it is not already running. Safe to call often. */
-export function kickDiscovery() {
+export async function kickDiscovery() {
   if (g.__discoveryRunning) return;
-  if (!get("SELECT id FROM discovery_jobs WHERE status = 'running' LIMIT 1")) return;
   g.__discoveryRunning = true;
+  if (!(await get("SELECT id FROM discovery_jobs WHERE status = 'running' LIMIT 1").catch(() => undefined))) { g.__discoveryRunning = false; return; }
   void (async () => {
     try {
       for (;;) {
-        const job = get<DiscoveryJob>("SELECT * FROM discovery_jobs WHERE status = 'running' ORDER BY started_at LIMIT 1");
+        const job = await get<DiscoveryJob>("SELECT * FROM discovery_jobs WHERE status = 'running' ORDER BY started_at LIMIT 1");
         if (!job) break;
-        await runUnit(job);
+        await runUnit(job).catch(async (e) => { await update("discovery_jobs", job.id, { status: "failed", error: e instanceof Error ? e.message : String(e), updated_at: now() }); });
         await new Promise((r) => setTimeout(r, 800)); // gentle pacing between pages
       }
     } finally {
@@ -96,7 +95,7 @@ async function runUnit(job: DiscoveryJob) {
   const cur = parseJson<Cursor>(job.cursor, { cat: 0, taken: 0 });
   const t = now();
   if (cur.cat >= cats.length) {
-    update("discovery_jobs", job.id, { status: "completed", finished_at: t, updated_at: t });
+    await update("discovery_jobs", job.id, { status: "completed", finished_at: t, updated_at: t });
     return;
   }
   const category = cats[cur.cat];
@@ -108,34 +107,34 @@ async function runUnit(job: DiscoveryJob) {
     const page = await searchPage(textQuery, category, Math.min(20, job.per_category - cur.taken), cur.token);
     for (const b of page.items) {
       counts.found++;
-      if (get("SELECT id FROM leads WHERE place_id = ?", b.place_id)) { counts.skipped++; continue; }
+      if (await get("SELECT id FROM leads WHERE place_id = ?", b.place_id)) { counts.skipped++; continue; }
       if (!passesBasic(b, f)) { counts.filtered++; continue; }
       const e: Enrichment = await enrich(b).catch(() => ({ email: "", socials: {}, gaps: [], score: 30, siteOk: false }));
       const hasSocial = Boolean(e.socials.instagram || e.socials.facebook || e.socials.youtube);
       if ((f.social === "has" && !hasSocial) || (f.social === "none" && hasSocial)) { counts.filtered++; continue; }
-      insertDiscoveredLead(b, e, job, category);
+      await insertDiscoveredLead(b, e, job, category);
       counts.added++;
     }
     const taken = cur.taken + page.items.length;
     next = page.next && taken < job.per_category ? { cat: cur.cat, token: page.next, taken } : { cat: cur.cat + 1, taken: 0 };
   } catch (err) {
-    update("discovery_jobs", job.id, { status: "failed", error: err instanceof Error ? err.message : String(err), updated_at: now() });
+    await update("discovery_jobs", job.id, { status: "failed", error: err instanceof Error ? err.message : String(err), updated_at: now() });
     return;
   }
   // Re-read: the job may have been paused or cancelled while this page was processing.
-  const latest = getJob(job.id)!;
+  const latest = (await getJob(job.id))!;
   counts = { found: latest.found + counts.found, added: latest.added + counts.added, skipped: latest.skipped + counts.skipped, filtered: latest.filtered + counts.filtered };
   const done = next.cat >= cats.length;
-  update("discovery_jobs", job.id, {
+  await update("discovery_jobs", job.id, {
     ...counts, cursor: next, updated_at: now(),
     ...(latest.status === "running" && done ? { status: "completed", finished_at: now() } : {}),
   });
 }
 
-function insertDiscoveredLead(b: FoundBusiness, e: { email: string; socials: Record<string, string>; gaps: string[]; score: number }, job: DiscoveryJob, category: string) {
+async function insertDiscoveredLead(b: FoundBusiness, e: { email: string; socials: Record<string, string>; gaps: string[]; score: number }, job: DiscoveryJob, category: string) {
   const t = now();
-  const suppressed = Boolean(e.email && get("SELECT email FROM outreach_suppressions WHERE email = ?", e.email.toLowerCase()));
-  insert("leads", {
+  const suppressed = Boolean(e.email && await get("SELECT email FROM outreach_suppressions WHERE email = ?", e.email.toLowerCase()));
+  await insert("leads", {
     id: uid("ld_"), created_by: job.created_by, job_id: job.id, search: `${category} · ${[job.city, job.state, job.country].filter(Boolean).join(", ")}`,
     place_id: b.place_id, name: b.name, category: b.category || category, industry: b.industry, address: b.address, area: b.area || job.city,
     country: job.country, state: job.state, city: job.city, phone: b.phone, email: e.email, website: b.website, maps_url: b.maps_url,
@@ -145,7 +144,7 @@ function insertDiscoveredLead(b: FoundBusiness, e: { email: string; socials: Rec
   });
 }
 
-export function listJobs() {
-  kickDiscovery(); // resumes running jobs after a server restart
-  return all<DiscoveryJob>("SELECT * FROM discovery_jobs ORDER BY created_at DESC LIMIT 100").map(jobView);
+export async function listJobs() {
+  void kickDiscovery(); // resumes running jobs after a server restart
+  return (await all<DiscoveryJob>("SELECT * FROM discovery_jobs ORDER BY created_at DESC LIMIT 100")).map(jobView);
 }

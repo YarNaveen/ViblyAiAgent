@@ -1,11 +1,13 @@
 import { authed } from "@/lib/api";
-import { all, get } from "@/lib/db";
+import { all, count } from "@/lib/db";
 import { env } from "@/lib/config";
+import { aiMode, sendingEnabled } from "@/lib/flags";
 import { recoverResearch } from "@/lib/research";
-import { emailConfigured, leadView, sentToday, LEAD_STATUSES, type Lead } from "@/lib/outreach";
+import { discoverySource } from "@/lib/outreach/find";
+import { emailConfigured, leadView, queuedCount, sentToday, LEAD_STATUSES, type Lead } from "@/lib/outreach";
 
-export const GET = authed(({ req }) => {
-  recoverResearch();
+export const GET = authed(async ({ req }) => {
+  await recoverResearch();
   const u = new URL(req.url);
   const status = u.searchParams.get("status") || "";
   const job = u.searchParams.get("job") || "";
@@ -15,18 +17,36 @@ export const GET = authed(({ req }) => {
   if (job) { where.push("job_id = ?"); args.push(job); }
   if (status === "attention") where.push("id IN (SELECT lead_id FROM lead_messages WHERE needs_human = 1 AND status = 'draft')");
   else if (status) { where.push("status = ?"); args.push(status); }
-  const leads = all<Lead>(`SELECT * FROM leads WHERE ${where.join(" AND ")} ORDER BY score DESC, updated_at DESC LIMIT 300`, ...args).map((l) => ({
-    ...leadView(l),
-    draft: get<{ id: string; subject: string; body: string; channel: string; needs_human: number }>("SELECT id, subject, body, channel, needs_human FROM lead_messages WHERE lead_id = ? AND status IN ('draft','failed') AND direction = 'out' ORDER BY created_at DESC LIMIT 1", l.id) ?? null,
-    last: get<{ direction: string; body: string; created_at: string }>("SELECT direction, body, created_at FROM lead_messages WHERE lead_id = ? AND status IN ('sent','received') ORDER BY created_at DESC LIMIT 1", l.id) ?? null,
-  }));
+  const rows = await all<Lead>(`SELECT * FROM leads WHERE ${where.join(" AND ")} ORDER BY score DESC, updated_at DESC LIMIT 300`, ...args);
+  // One query per kind (not per vendor): the database may be far away, so round trips matter.
+  type Draft = { lead_id: string; id: string; subject: string; body: string; channel: string; needs_human: number; kind: string };
+  type Last = { lead_id: string; direction: string; body: string; created_at: string };
+  const ids = rows.map((l) => l.id);
+  const marks = ids.map(() => "?").join(",") || "''";
+  const [drafts, lasts, statusRows, attention, ai, sendingOn, sent, waiting] = await Promise.all([
+    ids.length ? all<Draft>(`SELECT lead_id, id, subject, body, channel, needs_human, kind FROM lead_messages WHERE lead_id IN (${marks}) AND status IN ('draft','failed') AND direction = 'out' ORDER BY created_at DESC`, ...ids) : Promise.resolve([] as Draft[]),
+    ids.length ? all<Last>(`SELECT lead_id, direction, body, created_at FROM lead_messages WHERE lead_id IN (${marks}) AND status IN ('sent','received') ORDER BY created_at DESC`, ...ids) : Promise.resolve([] as Last[]),
+    all<{ status: string; n: number }>("SELECT status, COUNT(*) n FROM leads GROUP BY status"),
+    count("SELECT COUNT(DISTINCT lead_id) n FROM lead_messages WHERE needs_human = 1 AND status = 'draft'"),
+    aiMode(), sendingEnabled(), sentToday(), queuedCount(),
+  ]);
+  const firstBy = <T extends { lead_id: string }>(list: T[]) => {
+    const m = new Map<string, Omit<T, "lead_id">>();
+    for (const { lead_id, ...rest } of list) if (!m.has(lead_id)) m.set(lead_id, rest);
+    return m;
+  };
+  const draftBy = firstBy(drafts), lastBy = firstBy(lasts);
+  const leads = rows.map((l) => ({ ...leadView(l), draft: draftBy.get(l.id) ?? null, last: lastBy.get(l.id) ?? null }));
   const counts: Record<string, number> = Object.fromEntries(LEAD_STATUSES.map((s) => [s, 0]));
-  for (const r of all<{ status: string; n: number }>("SELECT status, COUNT(*) n FROM leads GROUP BY status")) counts[r.status] = r.n;
-  counts.attention = get<{ n: number }>("SELECT COUNT(DISTINCT lead_id) n FROM lead_messages WHERE needs_human = 1 AND status = 'draft'")?.n ?? 0;
+  for (const r of statusRows) counts[r.status] = Number(r.n);
+  counts.attention = attention;
   counts.all = Object.entries(counts).filter(([k]) => k !== "attention").reduce((a, [, n]) => a + n, 0);
   return {
     leads, counts,
-    config: { places: Boolean(env.placesKey), email: emailConfigured(), llm: env.hasAnthropic, inbound: Boolean(env.inboundSecret), publicUrl: env.publicBaseUrl, company: env.outreachCompany, from: env.outreachFrom, address: env.outreachAddress },
-    sending: { sentToday: sentToday(), limit: env.outreachDailyLimit, waiting: get<{ n: number }>("SELECT COUNT(*) n FROM lead_messages WHERE status='approved' AND direction='out' AND channel='email'")?.n ?? 0 },
+    config: {
+      places: discoverySource() !== "demo", discovery: discoverySource(), email: emailConfigured(), sendingOn, llm: ai.mode === "claude", aiReason: ai.reason,
+      inbound: Boolean(env.inboundSecret || env.resendWebhookSecret), publicUrl: env.publicBaseUrl, company: env.outreachCompany, from: env.outreachFrom, address: env.outreachAddress,
+    },
+    sending: { sentToday: sent, limit: env.outreachDailyLimit, waiting, on: sendingOn },
   };
 });

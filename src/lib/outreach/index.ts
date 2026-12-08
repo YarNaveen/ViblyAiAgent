@@ -1,28 +1,38 @@
 import crypto from "node:crypto";
 import { env } from "../config";
-import { all, audit, get, insert, now, parseJson, run, uid, update } from "../db";
-import { findBusinesses, enrich } from "./find";
-import { decideReply, draftOutreach, type LeadFacts } from "./agent";
+import { all, audit, count, get, getSetting, insert, now, parseJson, run, uid, update } from "../db";
+import { sendingEnabled } from "../flags";
+import { emailConfigured, normalizePhone, sendEmail, sendWhatsAppText, type SendResult } from "../channels";
+import { findBusinesses, enrich, discoverySource } from "./find";
+import { decideReply, draftFollowup, draftOutreach, type LeadFacts } from "./agent";
 
-/** Outreach pipeline: find → draft → (admin approves batch) → send → AI handles replies → onboard. */
+/**
+ * Outreach pipeline: find → draft → (a person approves) → send → AI reads replies → onboard.
+ * Safety rules enforced here, whatever the UI or the AI asks for:
+ *  - nothing is sent unless a person approved it and the owner has turned sending on;
+ *  - sample businesses are never contacted; unsubscribed addresses are never contacted;
+ *  - a message is "sent" only after the provider accepted it; otherwise it stays queued or failed.
+ */
 
 export type Lead = {
   id: string; created_by: string; search: string; place_id: string | null; name: string; category: string; industry: string; address: string; area: string;
   phone: string; email: string; website: string; maps_url: string; rating: number | null; reviews: number | null; socials: string; gaps: string;
   score: number; pitch: string; status: string; token: string; demo: number; business_id: string | null; notes: string; last_contact_at: string | null;
   created_at: string; updated_at: string; job_id: string | null; source: string; source_ref: string; country: string; state: string; city: string;
-  description: string; research_status: "none" | "queued" | "running" | "done" | "failed"; discovered_at: string | null;
+  description: string; research_status: "none" | "queued" | "running" | "done" | "failed"; discovered_at: string | null; whatsapp: string; followups: number;
 };
+export type Channel = "email" | "manual" | "whatsapp";
 export type LeadMessage = {
-  id: string; lead_id: string; direction: "out" | "in"; channel: "email" | "manual"; subject: string; body: string;
+  id: string; lead_id: string; direction: "out" | "in"; channel: Channel; subject: string; body: string;
   status: "draft" | "approved" | "sent" | "failed" | "received" | "skipped"; intent: string | null; needs_human: number; author: string;
-  external_id: string | null; error: string | null; created_at: string; sent_at: string | null;
+  external_id: string | null; error: string | null; created_at: string; sent_at: string | null; approved_by: string | null; approved_at: string | null;
+  kind: "first" | "followup" | "reply";
 };
 
 export const LEAD_STATUSES = ["new", "drafted", "contacted", "replied", "interested", "onboarded", "not_interested", "unsubscribed"] as const;
 
 export const baseUrl = (req: Request) => (env.publicBaseUrl || new URL(req.url).origin).replace(/\/$/, "");
-export const emailConfigured = () => Boolean(env.resendKey && env.outreachFrom);
+export { emailConfigured };
 const stripSample = (n: string) => n.replace(/ \(sample\)$/, "");
 
 export function leadView(l: Lead) {
@@ -31,56 +41,75 @@ export function leadView(l: Lead) {
 export const leadFacts = (l: Lead): LeadFacts => ({
   name: stripSample(l.name), category: l.category, area: l.area, rating: l.rating, reviews: l.reviews, website: l.website, gaps: parseJson<string[]>(l.gaps, []),
 });
-export const isSuppressed = (email: string) => Boolean(email && get("SELECT email FROM outreach_suppressions WHERE email = ?", email.toLowerCase()));
-export function suppress(email: string, reason: string) {
-  if (email) run("INSERT OR IGNORE INTO outreach_suppressions (email, reason, created_at) VALUES (?, ?, ?)", email.toLowerCase(), reason, now());
+
+/* ------------------------------ Suppression ------------------------------- */
+
+export async function isSuppressed(email: string) {
+  return Boolean(email && (await get("SELECT email FROM outreach_suppressions WHERE email = ?", email.toLowerCase())));
 }
-function setStatus(id: string, status: string, extra: Record<string, unknown> = {}) {
-  update("leads", id, { status, updated_at: now(), ...extra });
+export async function isPhoneSuppressed(phone: string) {
+  const p = normalizePhone(phone);
+  return Boolean(p && (await get("SELECT address FROM contact_suppressions WHERE channel = 'whatsapp' AND address = ?", p)));
+}
+export async function suppress(email: string, reason: string) {
+  if (email) await run("INSERT INTO outreach_suppressions (email, reason, created_at) VALUES (?, ?, ?) ON CONFLICT (email) DO NOTHING", email.toLowerCase(), reason, now());
+}
+export async function suppressPhone(phone: string, reason: string) {
+  const p = normalizePhone(phone);
+  if (p) await run("INSERT INTO contact_suppressions (channel, address, reason, created_at) VALUES ('whatsapp', ?, ?, ?) ON CONFLICT (channel, address) DO NOTHING", p, reason, now());
+}
+async function setStatus(id: string, status: string, extra: Record<string, unknown> = {}) {
+  await update("leads", id, { status, updated_at: now(), ...extra });
 }
 
 /* --------------------------------- Find --------------------------------- */
 
 export async function runSearch(userId: string, query: string, location: string, limit: number) {
   const found = await findBusinesses(query, location, limit);
-  const fresh = found.filter((b) => !get("SELECT id FROM leads WHERE place_id = ?", b.place_id));
+  const fresh: typeof found = [];
+  for (const b of found) if (!(await get("SELECT id FROM leads WHERE place_id = ?", b.place_id))) fresh.push(b);
   let added = 0;
   // Enrich a few at a time: each one may fetch the business's website.
   for (let i = 0; i < fresh.length; i += 5) {
     const batch = fresh.slice(i, i + 5);
-    const enriched = await Promise.all(batch.map((b) => enrich(b).catch(() => ({ email: "", socials: {}, gaps: [], score: 30 }))));
-    batch.forEach((b, k) => {
+    const enriched = await Promise.all(batch.map((b) => enrich(b).catch(() => ({ email: "", socials: {}, gaps: [], score: 30, siteOk: false }))));
+    for (const [k, b] of batch.entries()) {
       const e = enriched[k];
       const t = now();
-      insert("leads", {
+      await insert("leads", {
         id: uid("ld_"), created_by: userId, search: `${query} · ${location}`, place_id: b.place_id, name: b.name, category: b.category, industry: b.industry,
         address: b.address, area: b.area, phone: b.phone, email: e.email, website: b.website, maps_url: b.maps_url, rating: b.rating, reviews: b.reviews,
-        socials: e.socials, gaps: e.gaps, score: e.score, status: isSuppressed(e.email) ? "unsubscribed" : "new", token: crypto.randomBytes(16).toString("base64url"),
+        socials: e.socials, gaps: e.gaps, score: e.score, status: (await isSuppressed(e.email)) ? "unsubscribed" : "new", token: crypto.randomBytes(16).toString("base64url"),
         demo: b.demo, source: b.source, source_ref: b.maps_url || b.place_id, description: b.description, city: location, discovered_at: t, created_at: t, updated_at: t,
       });
       added++;
-    });
+    }
   }
-  audit("admin", "leads.search", userId, undefined, { query, location, found: found.length, added, demo: !env.placesKey });
-  return { found: found.length, added, skipped: found.length - added, demo: !env.placesKey };
+  const source = discoverySource();
+  await audit("admin", "leads.search", userId, undefined, { query, location, found: found.length, added, source });
+  return { found: found.length, added, skipped: found.length - added, demo: source === "demo", source };
 }
 
 /* --------------------------------- Draft -------------------------------- */
 
 export async function draftForLeads(ids: string[]) {
-  const leads = ids.map((id) => get<Lead>("SELECT * FROM leads WHERE id = ?", id)).filter((l): l is Lead => Boolean(l && ["new", "drafted"].includes(l.status)));
+  const leads: Lead[] = [];
+  for (const id of ids) {
+    const l = await get<Lead>("SELECT * FROM leads WHERE id = ?", id);
+    if (l && ["new", "drafted"].includes(l.status)) leads.push(l);
+  }
   let drafted = 0;
   const errors: string[] = [];
   for (let i = 0; i < leads.length; i += 4) {
     await Promise.all(leads.slice(i, i + 4).map(async (l) => {
       try {
         const d = await draftOutreach(leadFacts(l));
-        run("DELETE FROM lead_messages WHERE lead_id = ? AND status = 'draft' AND direction = 'out'", l.id);
-        insert("lead_messages", {
+        await run("DELETE FROM lead_messages WHERE lead_id = ? AND status = 'draft' AND direction = 'out'", l.id);
+        await insert("lead_messages", {
           id: uid("lm_"), lead_id: l.id, direction: "out", channel: l.email ? "email" : "manual", subject: d.subject, body: d.body,
-          status: "draft", author: "ai", created_at: now(),
+          status: "draft", author: "ai", kind: "first", created_at: now(),
         });
-        setStatus(l.id, "drafted", { pitch: { headline: d.sample_headline, tagline: d.sample_tagline } });
+        await setStatus(l.id, "drafted", { pitch: { headline: d.sample_headline, tagline: d.sample_tagline } });
         drafted++;
       } catch (e) {
         errors.push(`${l.name}: ${e instanceof Error ? e.message : e}`);
@@ -110,67 +139,90 @@ export function renderEmail(l: Lead, body: string, base: string) {
   return { text, html, oneClick: `${base}/api/public/lead/${l.token}/unsubscribe` };
 }
 
-async function deliver(l: Lead, m: LeadMessage, base: string): Promise<{ ok: boolean; id?: string; error?: string }> {
+/** Is the WhatsApp 24-hour customer-service window open (they messaged us in the last 24 h)? */
+async function whatsappWindowOpen(leadId: string) {
+  const since = new Date(Date.now() - 24 * 3600_000).toISOString();
+  return Boolean(await get("SELECT id FROM lead_messages WHERE lead_id = ? AND direction = 'in' AND channel = 'whatsapp' AND created_at >= ?", leadId, since));
+}
+
+/** All safety checks, then the channel adapter. Never reports success the provider didn't confirm. */
+export async function deliver(l: Lead, m: LeadMessage, base: string): Promise<SendResult> {
+  if (l.demo) return { ok: false, error: "Sample business: messages to sample data are never sent" };
+  if (m.channel === "manual") return { ok: false, error: "This business has no email: send it yourself and press “I sent it”" };
+  if (!(await sendingEnabled())) return { ok: false, held: true, error: "Sending is switched off. It will go out when an owner turns sending on." };
+  if (m.channel === "whatsapp") {
+    const to = normalizePhone(l.whatsapp || l.phone);
+    if (!to) return { ok: false, error: "No WhatsApp number" };
+    if (await isPhoneSuppressed(to)) return { ok: false, error: "This number asked not to be contacted" };
+    if (!(await whatsappWindowOpen(l.id))) return { ok: false, error: "WhatsApp only allows free replies within 24 hours of their last message. Send it yourself from WhatsApp." };
+    return sendWhatsAppText(to, m.body.replaceAll("{{SAMPLE_LINK}}", `${base}/s/${l.token}`));
+  }
   if (!l.email) return { ok: false, error: "No email address" };
-  if (isSuppressed(l.email)) return { ok: false, error: "Address has unsubscribed" };
+  if (await isSuppressed(l.email)) return { ok: false, error: "Address has unsubscribed" };
   const { text, html, oneClick } = renderEmail(l, m.body, base);
-  if (!emailConfigured() || l.demo) return { ok: true, id: "simulated" }; // demo: nothing leaves the server
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${env.resendKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      from: env.outreachFrom, to: [l.email], subject: m.subject, text, html,
-      ...(env.outreachReplyTo ? { reply_to: env.outreachReplyTo } : {}),
-      headers: { "List-Unsubscribe": `<${oneClick}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
-    }),
-  });
-  const json = (await res.json().catch(() => ({}))) as { id?: string; message?: string };
-  return res.ok ? { ok: true, id: json.id } : { ok: false, error: json.message || `Email service error ${res.status}` };
+  return sendEmail({ to: l.email, subject: m.subject, text, html, oneClick });
 }
 
-export function sentToday() {
+export async function sentToday() {
   const since = new Date(); since.setHours(0, 0, 0, 0);
-  return get<{ n: number }>("SELECT COUNT(*) n FROM lead_messages m JOIN leads l ON l.id = m.lead_id WHERE m.direction='out' AND m.status='sent' AND m.author != 'ai-reply' AND m.sent_at >= ?", since.toISOString())?.n ?? 0;
+  return count("SELECT COUNT(*) n FROM lead_messages WHERE direction='out' AND status='sent' AND kind != 'reply' AND author != 'ai-reply' AND sent_at >= ?", since.toISOString());
 }
+export const queuedCount = () => count("SELECT COUNT(*) n FROM lead_messages WHERE status='approved' AND direction='out' AND channel IN ('email','whatsapp')");
 
-/** Sends approved first-contact emails, oldest first, within the daily limit. */
-export async function sendQueued(base: string) {
-  const remaining = Math.max(0, env.outreachDailyLimit - sentToday());
-  const queue = all<LeadMessage & { lead_status: string }>(
-    "SELECT m.*, l.status lead_status FROM lead_messages m JOIN leads l ON l.id = m.lead_id WHERE m.status='approved' AND m.direction='out' AND m.channel='email' ORDER BY m.created_at LIMIT ?", remaining,
-  );
-  let sent = 0, failed = 0;
+export type SendSummary = { sent: number; failed: number; held: number; waiting: number; limitLeft: number; sendingOn: boolean; note: string };
+
+/** Sends approved messages, oldest first. First contacts and follow-ups count against the daily limit; replies don't. */
+export async function sendQueued(base: string): Promise<SendSummary> {
+  const sendingOn = await sendingEnabled();
+  let limitLeft = Math.max(0, env.outreachDailyLimit - (await sentToday()));
+  const queue = await all<LeadMessage>("SELECT * FROM lead_messages WHERE status='approved' AND direction='out' AND channel IN ('email','whatsapp') ORDER BY created_at LIMIT 500");
+  let sent = 0, failed = 0, held = 0;
   for (const m of queue) {
-    const l = get<Lead>("SELECT * FROM leads WHERE id = ?", m.lead_id)!;
-    const r = await deliver(l, m, base).catch((e) => ({ ok: false, error: String(e) }) as { ok: boolean; id?: string; error?: string });
+    const capped = m.kind !== "reply";
+    if (capped && limitLeft <= 0) continue;
+    const l = await get<Lead>("SELECT * FROM leads WHERE id = ?", m.lead_id);
+    if (!l) continue;
+    const r = await deliver(l, m, base).catch((e): SendResult => ({ ok: false, error: e instanceof Error ? e.message : String(e) }));
     if (r.ok) {
-      update("lead_messages", m.id, { status: "sent", external_id: r.id ?? null, sent_at: now(), error: null });
-      if (["new", "drafted"].includes(l.status)) setStatus(l.id, "contacted", { last_contact_at: now() });
-      else setStatus(l.id, l.status, { last_contact_at: now() });
+      await update("lead_messages", m.id, { status: "sent", external_id: r.id, sent_at: now(), error: null });
+      await setStatus(l.id, ["new", "drafted"].includes(l.status) ? "contacted" : l.status, { last_contact_at: now() });
+      if (capped) limitLeft--;
       sent++;
+    } else if (r.held) {
+      await update("lead_messages", m.id, { error: r.error });
+      held++;
     } else {
-      update("lead_messages", m.id, { status: "failed", error: r.error ?? "Failed" });
+      await update("lead_messages", m.id, { status: "failed", error: r.error });
       failed++;
     }
   }
-  const waiting = get<{ n: number }>("SELECT COUNT(*) n FROM lead_messages WHERE status='approved' AND direction='out' AND channel='email'")?.n ?? 0;
-  return { sent, failed, waiting, limitLeft: Math.max(0, remaining - sent) };
+  const waiting = await queuedCount();
+  const note = !sendingOn
+    ? `Approved. Nothing was sent: sending is switched off. ${waiting} message${waiting === 1 ? "" : "s"} waiting in the queue.`
+    : held
+      ? `${sent} sent. ${held} waiting: ${emailConfigured() ? "a provider is not set up" : "email service is not set up"}.`
+      : `${sent} sent${waiting ? `, ${waiting} waiting for tomorrow's limit` : ""}${failed ? `, ${failed} failed` : ""}.`;
+  return { sent, failed, held, waiting, limitLeft, sendingOn, note };
 }
 
 export async function approveAndSend(messageIds: string[], base: string, userId: string) {
-  for (const id of messageIds) run("UPDATE lead_messages SET status='approved' WHERE id = ? AND status IN ('draft','failed') AND direction='out'", id);
-  audit("admin", "leads.approve", userId, undefined, { count: messageIds.length });
-  return sendQueued(base);
+  const t = now();
+  let approved = 0;
+  for (const id of messageIds) approved += await run("UPDATE lead_messages SET status='approved', approved_by = ?, approved_at = ?, error = NULL WHERE id = ? AND status IN ('draft','failed') AND direction='out' AND channel IN ('email','whatsapp')", userId, t, id);
+  await audit("user", "messages.approve", userId, undefined, { requested: messageIds.length, approved, ids: messageIds.slice(0, 50) });
+  return { approved, ...(await sendQueued(base)) };
 }
 
-/** Sends one reply immediately (replies to people who wrote to us are not limited by the daily cap). */
-export async function sendReply(l: Lead, subject: string, body: string, author: string, base: string) {
+/** Queues a reply in an existing conversation (approved by `author`) and sends it now if sending is on. */
+export async function sendReply(l: Lead, subject: string, body: string, author: string, base: string, channel: Channel = "email", approvedBy: string | null = null) {
   const id = uid("lm_");
-  insert("lead_messages", { id, lead_id: l.id, direction: "out", channel: "email", subject, body, status: "approved", author, created_at: now() });
-  const m = get<LeadMessage>("SELECT * FROM lead_messages WHERE id = ?", id)!;
+  await insert("lead_messages", { id, lead_id: l.id, direction: "out", channel, subject, body, status: "approved", author, kind: "reply", approved_by: approvedBy, approved_at: approvedBy ? now() : null, created_at: now() });
+  const m = (await get<LeadMessage>("SELECT * FROM lead_messages WHERE id = ?", id))!;
   const r = await deliver(l, m, base);
-  update("lead_messages", id, r.ok ? { status: "sent", external_id: r.id ?? null, sent_at: now() } : { status: "failed", error: r.error ?? "Failed" });
-  update("leads", l.id, { last_contact_at: now(), updated_at: now() });
+  if (r.ok) await update("lead_messages", id, { status: "sent", external_id: r.id, sent_at: now() });
+  else if (r.held) await update("lead_messages", id, { error: r.error });
+  else await update("lead_messages", id, { status: "failed", error: r.error });
+  await update("leads", l.id, { ...(r.ok ? { last_contact_at: now() } : {}), updated_at: now() });
   return r;
 }
 
@@ -187,32 +239,80 @@ function stripQuoted(text: string) {
   return out.join("\n").trim().slice(0, 6000);
 }
 
-export async function handleInbound(lead: Lead, rawText: string, subject: string, base: string, source: "email" | "logged") {
+/** Auto-sending AI replies is off unless an owner turns it on; otherwise replies wait as drafts. */
+export const autoReplyEnabled = () => getSetting<boolean>("auto_reply", false);
+
+export async function handleInbound(lead: Lead, rawText: string, subject: string, base: string, source: "email" | "logged" | "whatsapp") {
+  const channel: Channel = source === "whatsapp" ? "whatsapp" : "email";
   const text = stripQuoted(rawText);
-  insert("lead_messages", { id: uid("lm_"), lead_id: lead.id, direction: "in", channel: "email", subject, body: text || rawText.slice(0, 6000), status: "received", author: source === "email" ? "them" : "logged", created_at: now() });
-  const thread = all<LeadMessage>("SELECT * FROM lead_messages WHERE lead_id = ? AND status IN ('sent','received') ORDER BY created_at", lead.id).map((m) => ({ direction: m.direction, body: m.direction === "out" ? m.body.replaceAll("{{SAMPLE_LINK}}", `${base}/s/${lead.token}`) : m.body }));
+  await insert("lead_messages", { id: uid("lm_"), lead_id: lead.id, direction: "in", channel, subject, body: text || rawText.slice(0, 6000), status: "received", author: source === "logged" ? "logged" : "them", kind: "reply", created_at: now() });
+  const thread = (await all<LeadMessage>("SELECT * FROM lead_messages WHERE lead_id = ? AND status IN ('sent','received') ORDER BY created_at", lead.id))
+    .map((m) => ({ direction: m.direction, body: m.direction === "out" ? m.body.replaceAll("{{SAMPLE_LINK}}", `${base}/s/${lead.token}`) : m.body }));
   const d = await decideReply(leadFacts(lead), thread, `${base}/join/${lead.token}`);
   const reSubject = subject ? (/^re:/i.test(subject) ? subject : `Re: ${subject}`) : `Re: ${env.outreachCompany}`;
 
   if (d.intent === "unsubscribe") {
-    suppress(lead.email, "Asked by reply");
-    setStatus(lead.id, "unsubscribed");
+    await suppress(lead.email, "Asked by reply");
+    if (channel === "whatsapp") await suppressPhone(lead.whatsapp || lead.phone, "Asked by reply");
+    await setStatus(lead.id, "unsubscribed");
   } else if (d.intent === "not_interested") {
-    setStatus(lead.id, "not_interested");
+    await setStatus(lead.id, "not_interested");
   } else if (d.intent !== "auto_reply") {
-    if (!["interested", "onboarded"].includes(lead.status)) setStatus(lead.id, d.intent === "interested" ? "interested" : "replied");
+    if (!["interested", "onboarded"].includes(lead.status)) await setStatus(lead.id, d.intent === "interested" ? "interested" : "replied");
   }
-
-  if (d.needs_human || (d.intent !== "auto_reply" && d.intent !== "unsubscribe" && d.intent !== "not_interested" && !d.reply)) {
-    insert("lead_messages", { id: uid("lm_"), lead_id: lead.id, direction: "out", channel: "email", subject: reSubject, body: d.reply || "", status: "draft", intent: d.intent, needs_human: true, author: "ai-reply", error: d.reason, created_at: now() });
-  } else if (d.reply && lead.email && !isSuppressed(lead.email)) {
-    await sendReply(lead, reSubject, d.reply, "ai-reply", base);
+  // A logged reply (they answered by phone/WhatsApp outside the app) is answered by email if we have one.
+  const replyChannel: Channel = channel === "whatsapp" ? "whatsapp" : lead.email ? "email" : "manual";
+  const silent = d.intent === "auto_reply" || d.intent === "unsubscribe" || d.intent === "not_interested";
+  if (!silent && (d.needs_human || !d.reply)) {
+    await insert("lead_messages", { id: uid("lm_"), lead_id: lead.id, direction: "out", channel: replyChannel, subject: reSubject, body: d.reply || "", status: "draft", intent: d.intent, needs_human: true, author: "ai-reply", kind: "reply", error: d.reason, created_at: now() });
+  } else if (!silent && d.reply) {
+    const auto = (await autoReplyEnabled()) && replyChannel !== "manual" && !(await isSuppressed(lead.email));
+    if (auto) await sendReply(lead, reSubject, d.reply, "ai-reply", base, replyChannel);
+    else await insert("lead_messages", { id: uid("lm_"), lead_id: lead.id, direction: "out", channel: replyChannel, subject: reSubject, body: d.reply, status: "draft", intent: d.intent, needs_human: false, author: "ai-reply", kind: "reply", created_at: now() });
   }
-  audit("agent", "leads.reply", null, lead.id, { intent: d.intent, needs_human: d.needs_human });
+  await audit("agent", "leads.reply", null, lead.id, { intent: d.intent, needs_human: d.needs_human, channel });
   return d;
 }
+
+/* ------------------------------- Follow-ups ------------------------------ */
+
+/**
+ * Prepares follow-up drafts for businesses we contacted that haven't answered after
+ * FOLLOWUP_DAYS. Drafts still need a person's approval before anything is sent.
+ */
+export async function prepareFollowups() {
+  if (!env.followupDays || env.maxFollowups <= 0) return { drafted: 0 };
+  const cutoff = new Date(Date.now() - env.followupDays * 864e5).toISOString();
+  const leads = await all<Lead>(
+    `SELECT * FROM leads WHERE status = 'contacted' AND demo = 0 AND followups < ? AND last_contact_at IS NOT NULL AND last_contact_at < ?
+       AND id NOT IN (SELECT lead_id FROM lead_messages WHERE direction = 'in')
+       AND id NOT IN (SELECT lead_id FROM lead_messages WHERE direction = 'out' AND status IN ('draft','approved'))
+     ORDER BY last_contact_at LIMIT 25`,
+    env.maxFollowups, cutoff,
+  );
+  let drafted = 0;
+  for (const l of leads) {
+    if (l.email && (await isSuppressed(l.email))) continue;
+    const first = await get<LeadMessage>("SELECT * FROM lead_messages WHERE lead_id = ? AND direction = 'out' AND status = 'sent' ORDER BY created_at LIMIT 1", l.id);
+    const d = await draftFollowup(leadFacts(l), first?.subject || "");
+    await insert("lead_messages", { id: uid("lm_"), lead_id: l.id, direction: "out", channel: first?.channel === "whatsapp" ? "whatsapp" : l.email ? "email" : "manual", subject: d.subject, body: d.body, status: "draft", author: "ai", kind: "followup", created_at: now() });
+    await update("leads", l.id, { followups: Number(l.followups || 0) + 1, updated_at: now() });
+    drafted++;
+  }
+  if (drafted) await audit("system", "followups.drafted", null, undefined, { drafted });
+  return { drafted };
+}
+
+/* --------------------------------- Lookup -------------------------------- */
 
 export function leadByEmail(email: string) {
   return get<Lead>("SELECT * FROM leads WHERE email = ? ORDER BY updated_at DESC LIMIT 1", email.toLowerCase());
 }
-export const leadByToken = (token: string) => (token ? get<Lead>("SELECT * FROM leads WHERE token = ?", token) : undefined);
+export async function leadByPhone(phone: string) {
+  const p = normalizePhone(phone);
+  if (!p) return undefined;
+  const tail = p.slice(-10);
+  const rows = await all<Lead>("SELECT * FROM leads WHERE phone LIKE ? OR whatsapp LIKE ? ORDER BY updated_at DESC LIMIT 20", `%${tail.slice(-4)}%`, `%${tail.slice(-4)}%`);
+  return rows.find((l) => normalizePhone(l.whatsapp || "").endsWith(tail) || normalizePhone(l.phone || "").endsWith(tail));
+}
+export const leadByToken = async (token: string) => (token ? get<Lead>("SELECT * FROM leads WHERE token = ?", token) : undefined);

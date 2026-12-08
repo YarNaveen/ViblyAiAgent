@@ -28,7 +28,7 @@ function DetailsForm({ token, lead: l, company }: { token: string; lead: PublicL
   // Prefilled from what we found publicly; the owner can change everything.
   const [f, setF] = useState({
     businessName: l.name, industry: l.industry || "general", description: "", location: l.area, address: l.address, language: "English",
-    offer: "", hours: "", special: "", audience: "", ownerName: "", email: l.email, phone: l.phone, whatsapp: l.phone, consent: false,
+    offer: "", hours: "", special: "", audience: "", ownerName: "", email: l.email, phone: l.phone, whatsapp: l.phone, consent: false, whatsappOptIn: false,
   });
   const [wants, setWants] = useState<string[]>(["Posters", "Promo videos"]);
   const [products, setProducts] = useState<Product[]>([{ name: "", price: "", description: "" }]);
@@ -138,6 +138,10 @@ function DetailsForm({ token, lead: l, company }: { token: string; lead: PublicL
               <label className="flex items-start gap-3 rounded-[10px] bg-white p-4 text-[14px] leading-relaxed">
                 <input type="checkbox" className="mt-1 size-4 accent-[#232825]" checked={f.consent} onChange={(e) => setF({ ...f, consent: e.target.checked })} required />
                 <span>I allow {company} to contact me and prepare marketing content for my business using these details. Nothing is published without my approval.</span>
+              </label>
+              <label className="flex items-start gap-3 rounded-[10px] bg-white p-4 text-[14px] leading-relaxed">
+                <input type="checkbox" className="mt-1 size-4 accent-[#232825]" checked={f.whatsappOptIn} onChange={(e) => setF({ ...f, whatsappOptIn: e.target.checked })} />
+                <span>Send me updates from {company} on WhatsApp. I can stop them any time by replying STOP. (Optional)</span>
               </label>
             </>
           )}

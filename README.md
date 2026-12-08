@@ -1,56 +1,55 @@
-# Vendor Outreach
+# Vibly Vendor Outreach
 
-A separate app for finding local businesses (vendors) and bringing them on board:
+A separate app for finding local businesses (vendors) and bringing them on board. **It runs at zero cost by default** (see `docs/ZERO_COST_PLAN.md`).
 
-1. **Find vendors:** type of business + area → Google Places. Public emails are read from each vendor's own website.
-2. **Send messages:** AI writes a short, honest first email (it says it is an AI assistant). You approve each batch before anything is sent.
-3. **Convince them:** each vendor gets a personal page with free sample posters showing their name, plus your **demo videos**.
-4. **AI handles replies:** it answers questions with your real prices, sends interested vendors the details form, stops when asked, and passes anything unclear to you.
-5. **Collect details:** vendors fill in their business, products, prices, offers and contact details. You see them on the vendor and can download them.
-
-It runs on its own (port 3100), with its own database (`data/outreach.db`) and team login. It does not change the main MarketMitra app in `../web`.
+1. **Find vendors:** type of business + area → OpenStreetMap (free; Google Places optional). Public emails are read from each vendor's own website.
+2. **Write messages:** free templates by default, or Claude if you add a key and an AI budget. It says it is an AI assistant.
+3. **Approve before anything goes out:** every first contact needs a person's approval, and the owner's sending switch is **off** until turned on. Nothing is ever reported as sent unless the provider confirmed it.
+4. **Convince them:** each vendor gets a personal page with free sample posters, your demo videos and an optional WhatsApp chat link.
+5. **Replies:** incoming replies are drafted for you to review (auto-reply is off unless the owner turns it on). Unsubscribes and "STOP" are honoured immediately.
+6. **Collect details:** vendors fill in their business, products and contact details, with consent records kept.
 
 ## Run
 
 ```bash
 npm install
 npm run dev        # http://localhost:3100
+npm test           # safety tests (temporary local database, fake AI, no network)
+npm run typecheck
 ```
 
-The first visit asks you to create the first team account. Then, with the app run at least once, add the demo videos in `public/` to the library:
-
-```bash
-npm run seed:demos
-```
+The first visit asks you to create the owner account. Then add the demo videos in `public/` to the library with `npm run seed:demos`.
 
 ## Setup
 
-Copy `.env.example` to `.env.local`. Without keys, everything runs in demo mode: sample businesses, simulated sending and template messages.
+Copy `.env.example` to `.env.local`. Every key is optional.
 
-| Key | What it turns on |
-|---|---|
-| `GOOGLE_PLACES_API_KEY` | Finding real businesses |
-| `RESEND_API_KEY`, `OUTREACH_FROM` | Real email from your verified domain |
-| `OUTREACH_ADDRESS` | Your postal address in every email (required for real outreach) |
-| `ANTHROPIC_API_KEY` | Claude-written messages and replies |
-| `INBOUND_EMAIL_SECRET` | Replies arrive automatically (SendGrid Inbound Parse, Mailgun routes or JSON webhook) |
-| `PUBLIC_BASE_URL` | Correct links in emails once deployed |
+| Key | What it turns on | Cost |
+|---|---|---|
+| `DATABASE_URL` | Supabase Postgres (Session pooler URI). Without it: local SQLite in `data/` | Free tier |
+| `DISCOVERY_SOURCE` | `osm` (default), `google_places` or `demo` | OSM free |
+| `OUTREACH_SENDING_ENABLED` | Starting value of the sending switch (owner can change it in the app) | – |
+| `RESEND_API_KEY`, `OUTREACH_FROM`, `OUTREACH_ADDRESS` | Real email from your verified domain | Resend free tier |
+| `WHATSAPP_NUMBER` | Free wa.me "Chat with us" links | Free |
+| `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` | Official WhatsApp Cloud API replies within 24 h | Service replies free |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Media in Supabase Storage (server only). Without it: local disk | Free tier |
+| `ANTHROPIC_API_KEY` + `AI_BUDGET_USD` > 0 | Claude mode (agent with approvals). A claude.ai subscription does not cover API usage | **Paid, optional** |
+| `INBOUND_EMAIL_SECRET` | Replies arrive automatically (header `x-inbound-secret`) | – |
+| `PUBLIC_BASE_URL` | Correct links in emails; also lets the worker send the approved queue | – |
 
-Upload your best promo videos on **Demo videos**. Each vendor's page shows up to 3, matched to their type of business.
+Moving existing local data to Supabase: `node scripts/migrate-sqlite-to-postgres.mjs` (dry run), then add `--apply`. Safe to re-run.
 
 ## Rules built in
 
-- Every email has your company, address and an unsubscribe link (plus one-click unsubscribe). Unsubscribed addresses are never emailed again.
-- First-contact emails are capped per day. Nothing is sent without your approval.
-- Vendors with no public email are marked for manual contact: you can open the message in WhatsApp and send it yourself. The app never sends automated WhatsApp messages to people who have not opted in.
+- Roles: owner, admin, operator, viewer. Only the owner changes settings and the team; viewers only look.
+- Sending kill switch, daily cap, approval for first contact, suppression lists for email and phone, sample data never contacted.
+- The AI agent only has app tools allowed for the person using it; sending always becomes an approval card. Website and customer text is treated as untrusted data.
+- Login and public endpoints are rate-limited; errors show a reference id, never internal details; everything important is in the audit log; AI spend is in a cost ledger.
+- Discovery data © OpenStreetMap contributors (ODbL), requests are spaced and cached.
 
-## Deploy (hosted dev link)
+## Deploy
 
-The app keeps its data in a SQLite file, so it needs a host with a persistent disk. `render.yaml` sets this up on Render:
-
-1. Render dashboard → **New → Blueprint** → choose this repo.
-2. Fill in `PUBLIC_BASE_URL` (the `onrender.com` address Render gives you) and any API keys you have. Missing keys run in demo mode.
-3. After the first deploy, open the Render shell and run `npm run seed:demos` to add the demo videos to the library.
+Any Node host works; with `DATABASE_URL` set the data lives in Supabase, so no persistent disk is needed. The background worker (discovery, research, follow-ups, queue) runs inside the server process; set `VIBLY_WORKER=off` to disable it.
 
 ## Web preview (GitHub Pages)
 

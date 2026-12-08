@@ -1,0 +1,70 @@
+import crypto from "node:crypto";
+import { env } from "./config";
+import { recordCost } from "./costs";
+
+/**
+ * Channel adapters. Each returns exactly what the provider reported — a message is only ever
+ * marked "sent" after the provider accepted it. With no provider configured nothing leaves the
+ * server and the result says so (`held`), so the UI can never show a fake "sent".
+ */
+export type SendResult = { ok: true; id: string } | { ok: false; held?: boolean; error: string };
+
+/* ---------------------------------- Email --------------------------------- */
+
+export const emailConfigured = () => Boolean(env.resendKey && env.outreachFrom);
+
+export async function sendEmail(m: { to: string; subject: string; text: string; html: string; oneClick?: string; replyTo?: string }): Promise<SendResult> {
+  if (!emailConfigured()) return { ok: false, held: true, error: "Email service not set up (add RESEND_API_KEY and OUTREACH_FROM)" };
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.resendKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from: env.outreachFrom, to: [m.to], subject: m.subject, text: m.text, html: m.html,
+      ...(m.replyTo || env.outreachReplyTo ? { reply_to: m.replyTo || env.outreachReplyTo } : {}),
+      ...(m.oneClick ? { headers: { "List-Unsubscribe": `<${m.oneClick}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } } : {}),
+    }),
+    signal: AbortSignal.timeout(20000),
+  });
+  const json = (await res.json().catch(() => ({}))) as { id?: string; message?: string };
+  // Resend's free plan: 100 emails/day, 3,000/month at no charge.
+  if (res.ok) await recordCost("resend", "emails", 1, 0, { ref: json.id });
+  return res.ok && json.id ? { ok: true, id: json.id } : { ok: false, error: json.message || `Email service error ${res.status}` };
+}
+
+/* -------------------------------- WhatsApp -------------------------------- */
+
+/** Official WhatsApp Cloud API only (never WhatsApp Web automation). */
+export const whatsappConfigured = () => Boolean(env.whatsappToken && env.whatsappPhoneId);
+/** Free click-to-chat link (the business messages us first, which opens a free service window). */
+export const waLink = (number: string, text = "") => (number ? `https://wa.me/${number.replace(/[^\d]/g, "")}${text ? `?text=${encodeURIComponent(text)}` : ""}` : "");
+export const normalizePhone = (p: string) => {
+  const d = (p || "").replace(/[^\d]/g, "");
+  if (d.length === 10) return `91${d}`; // Indian mobile without country code
+  return d.length >= 11 && d.length <= 15 ? d : "";
+};
+
+/**
+ * Free-form text, allowed only inside the 24-hour customer-service window that opens when the
+ * business messages us (service messages: 1,000 free per number per month).
+ */
+export async function sendWhatsAppText(to: string, body: string): Promise<SendResult> {
+  if (!whatsappConfigured()) return { ok: false, held: true, error: "WhatsApp Cloud API not set up" };
+  const res = await fetch(`https://graph.facebook.com/v21.0/${env.whatsappPhoneId}/messages`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.whatsappToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to, type: "text", text: { preview_url: true, body: body.slice(0, 4000) } }),
+    signal: AbortSignal.timeout(20000),
+  });
+  const json = (await res.json().catch(() => ({}))) as { messages?: { id: string }[]; error?: { message?: string } };
+  const id = json.messages?.[0]?.id;
+  if (res.ok && id) await recordCost("whatsapp", "service_messages", 1, 0, { ref: id, estimated: true });
+  return res.ok && id ? { ok: true, id } : { ok: false, error: json.error?.message || `WhatsApp error ${res.status}` };
+}
+
+/** Verifies Meta's X-Hub-Signature-256 header (HMAC-SHA256 of the raw body with the app secret). */
+export function verifyMetaSignature(raw: string, header: string | null, secret = env.whatsappAppSecret) {
+  if (!secret || !header?.startsWith("sha256=")) return false;
+  const expected = crypto.createHmac("sha256", secret).update(raw).digest("hex");
+  const got = header.slice(7);
+  return got.length === expected.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(expected));
+}

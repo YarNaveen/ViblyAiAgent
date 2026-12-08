@@ -1,29 +1,65 @@
-# Render Blueprint: deploys the Vibly outreach agent with a persistent disk for its database.
-# Render dashboard -> New -> Blueprint -> pick this repo. Fill PUBLIC_BASE_URL after the first deploy.
+# Render Blueprint: runs the full Vibly app (AI chat, discovery, sending) on Render's FREE plan.
+# Data lives in Supabase (DATABASE_URL), so no paid disk is needed.
+#
+# Setup (once): Render dashboard -> New -> Blueprint -> pick this GitHub repo -> Render asks for
+# every value marked `sync: false` below; paste them from your own .env.local there (they stay on
+# Render's server, never in the code or the browser). After the first deploy, set PUBLIC_BASE_URL
+# to the https://...onrender.com address Render shows, so links in messages open for everyone.
+#
+# Free plan: the app sleeps after about 15 minutes without visitors; the next visit wakes it in
+# under a minute. Every push to main redeploys it automatically.
 services:
   - type: web
     name: vibly-ai-agent
     runtime: node
-    plan: starter            # persistent disks need a paid plan
+    plan: free
     buildCommand: npm ci && npm run build
     startCommand: npx next start -p $PORT
     healthCheckPath: /login
+    autoDeploy: true
     envVars:
       - key: NODE_VERSION
         value: "24"
-      - key: DATA_DIR
-        value: /var/data
+      - key: NODE_OPTIONS
+        value: --max-old-space-size=460
+      - key: SKIP_BUILD_TYPECHECK
+        value: "1"
       - key: SESSION_SECRET
         generateValue: true
+      # Sending stays off until an owner turns it on in Settings; test mode routes everything
+      # to the test recipients.
+      - key: OUTREACH_SENDING_ENABLED
+        value: "false"
+      - key: OUTREACH_TEST_MODE
+        value: "true"
+      # --- Values you paste in Render (copied from .env.local) ---
       - key: PUBLIC_BASE_URL
         sync: false
-      - key: ANTHROPIC_API_KEY
+      - key: DATABASE_URL
         sync: false
-      - key: GOOGLE_PLACES_API_KEY
+      - key: GEMINI_API_KEY
         sync: false
-      - key: RESEND_API_KEY
+      - key: GROQ_API_KEY
         sync: false
-    disk:
-      name: vibly-data
-      mountPath: /var/data
-      sizeGB: 1
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: OUTREACH_FROM
+        sync: false
+      - key: OUTREACH_REPLY_TO
+        sync: false
+      - key: WHATSAPP_NUMBER
+        sync: false
+      - key: OUTREACH_TEST_EMAIL
+        sync: false
+      - key: OUTREACH_TEST_PHONE
+        sync: false
+      # Optional, free: more map listings with phone numbers in discovery.
+      - key: TOMTOM_API_KEY
+        sync: false
+      # Optional: keeps uploaded demo media across restarts (free 1 GB Supabase Storage).
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false

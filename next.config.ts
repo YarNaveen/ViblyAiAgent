@@ -9,6 +9,9 @@ const nextConfig: NextConfig = {
   // Pages in this app are client-rendered dashboards backed by dynamic API routes,
   // so Cache Components / partial prerendering are not used.
   cacheComponents: false,
+  // SKIP_BUILD_TYPECHECK=1 (Render's free plan, 512 MB) skips the memory-heavy type check during
+  // the build; CI runs `npm run typecheck` on every push instead.
+  ...(process.env.SKIP_BUILD_TYPECHECK === "1" ? { typescript: { ignoreBuildErrors: true } } : {}),
   turbopack: {
     rules: {
       "*.css": {

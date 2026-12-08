@@ -1,32 +1,10 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import type { AiProvider, NativeMessage, ToolResult, TurnRequest, TurnResult } from "@/lib/ai";
+import { AiBusyError, type ChatItem } from "@/lib/ai";
+import { makeFake } from "./fake-ai";
 
-// A fake provider: lets the tests drive the real runtime without any network call or cost.
-// It can only be installed under Vitest (setTestProvider refuses otherwise).
-type Step = { text?: string; calls?: { name: string; input: unknown }[]; stop?: TurnResult["stopReason"]; throws?: Error; waitForAbort?: boolean };
-const script: Step[] = [];
-const seen: TurnRequest[] = [];
-let n = 0;
-const fake: AiProvider = {
-  id: "fake", label: "Fake (tests only)", model: "fake-1",
-  configured: () => true, missing: () => "",
-  costUsd: (u) => (u.inputTokens + u.outputTokens) / 1_000_000,
-  userMessage: (text) => ({ role: "user", content: text }),
-  assistantText: (text) => ({ role: "assistant", content: text }),
-  toolResults: (results: ToolResult[]) => ({ role: "user", content: results.map((r) => ({ type: "tool_result", tool_use_id: r.id, content: r.content, is_error: r.isError })) }),
-  async turn(req, events) {
-    seen.push(JSON.parse(JSON.stringify({ ...req, signal: undefined })));
-    const s = script.shift();
-    if (!s) throw new Error("no scripted step");
-    if (s.waitForAbort) await new Promise((_, rej) => req.signal?.addEventListener("abort", () => rej(new Error("aborted"))));
-    if (s.throws) throw s.throws;
-    if (s.text) for (const w of s.text.split(" ")) events?.onText?.(w + " ");
-    const calls = (s.calls || []).map((c) => ({ id: `tu_${++n}`, ...c }));
-    const message: NativeMessage = { role: "assistant", content: [...(s.text ? [{ type: "text", text: s.text }] : []), ...calls.map((c) => ({ type: "tool_use", id: c.id, name: c.name, input: c.input }))] };
-    return { message, text: s.text || "", toolCalls: calls, stopReason: s.stop || (calls.length ? "tool_use" : "end"), usage: { inputTokens: 100, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0 }, model: "fake-1" };
-  },
-  async structured() { throw new Error("not used"); },
-};
+// Primary (paid, budget-limited) and a free fallback, both scripted fakes.
+const { provider: fake, script, seen } = makeFake("fake");
+const backup = makeFake("backup", { free: true });
 
 let rt: typeof import("@/lib/agent/runtime");
 let helpers: typeof import("./helpers");
@@ -34,7 +12,7 @@ let db: typeof import("@/lib/db");
 let flags: typeof import("@/lib/flags");
 
 beforeAll(async () => {
-  (await import("@/lib/ai")).setTestProvider(fake);
+  (await import("@/lib/ai")).setTestProvider([fake, backup.provider]);
   flags = await import("@/lib/flags");
   await flags.setAiBudgetUsd(5);
   rt = await import("@/lib/agent/runtime");
@@ -66,9 +44,9 @@ describe("agent runtime", () => {
     await rt.startAgent(user, "We focus on Nizamabad.", c, "http://x");
     script.push({ text: "Nizamabad." });
     await rt.startAgent(user, "Which city do we focus on?", c, "http://x");
-    const sent = seen[seen.length - 1].messages as { role: string; content: unknown }[];
+    const sent = seen[seen.length - 1].messages;
     expect(sent.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
-    expect(sent[0].content).toBe("We focus on Nizamabad.");
+    expect(sent[0]).toEqual({ role: "user", text: "We focus on Nizamabad." });
   });
 
   it("only offers tools the person's role allows", async () => {
@@ -85,9 +63,10 @@ describe("agent runtime", () => {
     script.push({ calls: [{ name: "request_send", input: { message_ids: [] } }] }, { text: "Sorry." });
     const r = await rt.startAgent(user, "send", conv(), "http://x");
     expect(r.pending).toEqual([]);
-    const last = seen[seen.length - 1].messages.at(-1) as { content: { is_error?: boolean; content: string }[] };
-    expect(last.content[0].is_error).toBe(true);
-    expect(last.content[0].content).toMatch(/INVALID_INPUT/);
+    const last = seen[seen.length - 1].messages.at(-1) as Extract<ChatItem, { role: "tool" }>;
+    expect(last.role).toBe("tool");
+    expect(last.results[0]).toMatchObject({ name: "request_send", isError: true });
+    expect(last.results[0].content).toMatch(/INVALID_INPUT/);
   });
 
   it("pauses for approval before sending; a rejection sends nothing and is reported as a rejection", async () => {
@@ -103,9 +82,10 @@ describe("agent runtime", () => {
     const res = await rt.decideAndResume(user, r.pending[0].approvalId, "rejected", "http://x");
     expect(res.reply).toBe("Okay, not sent.");
     expect(await msgStatus(m)).toBe("draft");
-    const resumed = seen[seen.length - 1].messages.at(-1) as { content: { content: string; is_error?: boolean }[] };
-    expect(resumed.content.at(-1)?.content).toMatch(/rejected/);
-    expect(resumed.content.at(-1)?.is_error).toBe(true);
+    const resumed = seen[seen.length - 1].messages.at(-1) as Extract<ChatItem, { role: "tool" }>;
+    expect(resumed.results.at(-1)?.content).toMatch(/rejected/);
+    expect(resumed.results.at(-1)?.isError).toBe(true);
+    expect(resumed.results.at(-1)?.name).toBe("request_send");
   });
 
   it("an approval can be decided only once; approved while sending is off means queued, not sent", async () => {
@@ -174,5 +154,42 @@ describe("agent runtime", () => {
     script.push({ calls: [{ name: "request_send", input: { message_ids: ["lm_none_x"], reason: "x" } }] });
     const r = await rt.startAgent(a, "send", conv(), "http://x");
     expect((await rt.cancelRun(b, r.runId)).ok).toBe(false);
+  });
+
+  it("moves to the fallback provider when the primary is rate-limited, mid-task", async () => {
+    const user = await helpers.makeUser("owner");
+    script.push({ calls: [{ name: "get_status", input: {} }] }, { throws: new AiBusyError("Fake", "Fake is rate-limited (HTTP 429)") });
+    backup.script.push({ text: "Done on the backup." });
+    const events: string[] = [];
+    const r = await rt.startAgent(user, "status please", conv(), "http://x", (e) => events.push(e.type === "notice" ? `notice:${e.message}` : e.type));
+    expect(r.status).toBe("done");
+    expect(r.reply).toBe("Done on the backup.");
+    expect(events.some((e) => /notice:.*rate-limited.*Switching to Fake backup/.test(e))).toBe(true);
+    // The backup got the whole neutral history, including the primary's tool call and its result.
+    const got = backup.seen.at(-1)!.messages;
+    expect(got.map((m) => m.role)).toEqual(["user", "assistant", "tool"]);
+    expect(await db.count("SELECT COUNT(*) n FROM cost_ledger WHERE provider = 'backup' AND ref = ? AND usd = 0", `agent:${r.runId}`)).toBe(1);
+    expect((await db.get<{ provider: string }>("SELECT provider FROM agent_runs WHERE id = ?", r.runId))?.provider).toBe("backup");
+  });
+
+  it("does not fall back after text was already streamed (nothing is shown twice)", async () => {
+    const user = await helpers.makeUser("owner");
+    script.push({ text: "Half an", textThenThrow: new AiBusyError("Fake", "Fake is busy (HTTP 503)") });
+    const before = backup.seen.length;
+    const r = await rt.startAgent(user, "hi", conv(), "http://x");
+    expect(r.status).toBe("failed");
+    expect(backup.seen.length).toBe(before);
+  });
+
+  it("stops at the daily request cap", async () => {
+    const user = await helpers.makeUser("owner");
+    process.env.AI_DAILY_REQUEST_CAP = "1";
+    try {
+      const r = await rt.startAgent(user, "hi", conv(), "http://x");
+      expect(r.status).toBe("failed");
+      expect(r.reply).toMatch(/request cap/);
+    } finally {
+      delete process.env.AI_DAILY_REQUEST_CAP;
+    }
   });
 });

@@ -18,7 +18,9 @@ export async function structured<T>(opts: {
   effort?: "low" | "medium" | "high";
   maxTokens?: number;
   ref?: string;
-}): Promise<{ data: T; usage: { input: number; output: number }; model: string }> {
-  const r = await aiStructured<T>({ system: opts.system, messages: opts.messages, schema: opts.schema, effort: opts.effort, maxTokens: opts.maxTokens }, opts.ref || "structured");
-  return { data: r.data, usage: { input: r.usage.inputTokens, output: r.usage.outputTokens }, model: r.model };
+  /** "fast": classification and research on the provider's small model. */
+  tier?: "main" | "fast";
+}): Promise<{ data: T; usage: { input: number; output: number }; model: string; provider: string }> {
+  const r = await aiStructured<T>({ system: opts.system, messages: opts.messages, schema: opts.schema, effort: opts.effort, maxTokens: opts.maxTokens, tier: opts.tier }, opts.ref || "structured");
+  return { data: r.data, usage: { input: r.usage.inputTokens, output: r.usage.outputTokens }, model: r.model, provider: r.provider };
 }

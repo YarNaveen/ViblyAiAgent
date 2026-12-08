@@ -3,7 +3,7 @@ import { env } from "../config";
 import { all, audit, count, get, getSetting, insert, now, parseJson, run, uid, update } from "../db";
 import { sendingEnabled } from "../flags";
 import { emailConfigured, normalizePhone, sendEmail, sendWhatsAppText, type SendResult } from "../channels";
-import { findBusinesses, enrich, discoverySource } from "./find";
+import { findBusinesses, enrich, discoverySource, type Enrichment } from "./find";
 import { decideReply, draftFollowup, draftOutreach, type LeadFacts } from "./agent";
 
 /**
@@ -72,15 +72,16 @@ export async function runSearch(userId: string, query: string, location: string,
   // Enrich a few at a time: each one may fetch the business's website.
   for (let i = 0; i < fresh.length; i += 5) {
     const batch = fresh.slice(i, i + 5);
-    const enriched = await Promise.all(batch.map((b) => enrich(b).catch(() => ({ email: "", socials: {}, gaps: [], score: 30, siteOk: false }))));
+    const enriched = await Promise.all(batch.map((b) => enrich(b).catch((): Enrichment => ({ email: "", phone: b.phone, socials: {}, gaps: [], score: 30, siteOk: false, confidence: b.phone ? (b.source === "gemini_search" ? "search_only" : "listing") : "none", verifiedAt: null }))));
     for (const [k, b] of batch.entries()) {
       const e = enriched[k];
       const t = now();
       await insert("leads", {
         id: uid("ld_"), created_by: userId, search: `${query} · ${location}`, place_id: b.place_id, name: b.name, category: b.category, industry: b.industry,
-        address: b.address, area: b.area, phone: b.phone, email: e.email, website: b.website, maps_url: b.maps_url, rating: b.rating, reviews: b.reviews,
+        address: b.address, area: b.area, phone: e.phone || b.phone, email: e.email, website: b.website, maps_url: b.maps_url, rating: b.rating, reviews: b.reviews,
         socials: e.socials, gaps: e.gaps, score: e.score, status: (await isSuppressed(e.email)) ? "unsubscribed" : "new", token: crypto.randomBytes(16).toString("base64url"),
-        demo: b.demo, source: b.source, source_ref: b.maps_url || b.place_id, description: b.description, city: location, discovered_at: t, created_at: t, updated_at: t,
+        demo: b.demo, source: b.source, source_ref: b.source_url || b.maps_url || b.place_id, description: b.description, city: location, discovered_at: t, created_at: t, updated_at: t,
+        source_url: b.source_url || b.maps_url || "", contact_confidence: e.confidence, verified_at: e.verifiedAt,
       });
       added++;
     }

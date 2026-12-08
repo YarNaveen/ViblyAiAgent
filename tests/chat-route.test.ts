@@ -6,14 +6,12 @@ import type { AiProvider } from "@/lib/ai";
 let replies: string[] = [];
 const fake: AiProvider = {
   id: "fake", label: "Fake (tests only)", model: "fake-1", configured: () => true, missing: () => "",
+  free: () => false,
   costUsd: () => 0.001,
-  userMessage: (text) => ({ role: "user", content: text }),
-  assistantText: (text) => ({ role: "assistant", content: text }),
-  toolResults: (results) => ({ role: "user", content: results.map((r) => ({ type: "tool_result", tool_use_id: r.id, content: r.content })) }),
   async turn(_req, events) {
     const text = replies.shift() || "ok";
     for (const w of text.split(" ")) events?.onText?.(`${w} `);
-    return { message: { role: "assistant", content: text }, text, toolCalls: [], stopReason: "end", usage: { inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0 }, model: "fake-1" };
+    return { text, toolCalls: [], stopReason: "end", usage: { inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0 }, model: "fake-1" };
   },
   async structured() { throw new Error("not used"); },
 };

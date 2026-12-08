@@ -8,6 +8,9 @@ export const DB_PATH = path.join(DATA_DIR, "outreach.db");
 const bool = (v: string | undefined, fallback: boolean) => (v == null || v === "" ? fallback : /^(1|true|yes|on)$/i.test(v.trim()));
 const num = (v: string | undefined, fallback: number) => (v == null || v === "" || Number.isNaN(Number(v)) ? fallback : Number(v));
 
+/** The assistant's name, shown and spoken in the app (the product itself stays Vibly). */
+export const ASSISTANT_NAME = process.env.NEXT_PUBLIC_ASSISTANT_NAME || process.env.ASSISTANT_NAME || "FRIDAY";
+
 export const env = {
   anthropicModel: process.env.ANTHROPIC_MODEL || "claude-opus-5-5",
   hasAnthropic: Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN),
@@ -70,4 +73,10 @@ export const MODEL_PRICES: Record<string, { input: number; output: number; cache
   "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.05 },
   "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheRead: 0.1 },
   "claude-fable-5-2": { input: 8, output: 40, cacheRead: 0.025 },
+  // Paid-tier list prices (only used when GEMINI_TIER / GROQ_TIER = paid). Check the current
+  // price pages before relying on them; on the free tier these calls cost $0.
+  "gemini-3.5-flash": { input: 0.5, output: 3, cacheRead: 0.1 },
+  "gemini-3.5-flash-lite": { input: 0.1, output: 0.4, cacheRead: 0.25 },
+  "openai/gpt-oss-120b": { input: 0.15, output: 0.6, cacheRead: 1 },
+  "openai/gpt-oss-20b": { input: 0.075, output: 0.3, cacheRead: 1 },
 };

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useCallback, useState } from "react";
 import { AlertTriangle, Check, ChevronDown, ChevronRight, MessageCircle, Power, Radar, RotateCcw, Send, Sparkles, Square, Target, UserCheck } from "lucide-react";
 import { api, useApi } from "@/lib/client";
-import { AssistantChat, Orb, Typewriter, aiLabel, awakeStore, useAiStatus, useVoice, type Card, type OrbState } from "@/components/assistant";
+import { ASSISTANT, AssistantChat, Orb, Typewriter, aiLabel, awakeStore, useAiStatus, useVoice, type Card, type OrbState } from "@/components/assistant";
 import { Button, SURFACE, cx } from "@/components/ui";
 import { GRADIENTS, type Tone } from "@/components/kpi";
 
@@ -18,7 +18,7 @@ type Briefing = {
 };
 
 // Loading steps of this page (they really happen: the briefing and status requests). The AI line shows the real state.
-const BOOT = ["Starting Vibly", "Reading today's activity", "Checking the outreach pipeline", "Checking connected services"];
+const BOOT = [`Starting ${ASSISTANT}`, "Reading today's activity", "Checking the outreach pipeline", "Checking connected services"];
 const STAT_ICONS = [Radar, Target, Send, MessageCircle, Sparkles, UserCheck];
 const STAT_TONES: Tone[] = ["blue", "green", "violet", "amber", "rose", "green"];
 const STEPS: [string, string, string][] = [
@@ -30,7 +30,7 @@ const STEPS: [string, string, string][] = [
   ["Collect details", "Vendors share products, prices, offers and contacts. You see them on the vendor and can download them.", "/leads?status=onboarded"],
 ];
 
-/** Assistant: a chat-first console with Vibly, plus a compact briefing panel. */
+/** Assistant: a chat-first console with the AI assistant, plus a compact briefing panel. */
 export default function HomePage() {
   const hour = new Date().getHours();
   const b = useApi<Briefing>(`/api/assistant/briefing?hour=${hour}`);
@@ -76,7 +76,7 @@ export default function HomePage() {
         <div className="flex items-center gap-4 border-b border-line bg-gradient-to-r from-sky-50/80 via-white to-white px-5 py-3">
           <Orb state={face} size={64} />
           <div className="min-w-0 flex-1">
-            <p className="flex items-center gap-2 text-[17px] font-semibold">Vibly<span className={cx("rounded-[10px] px-2 py-0.5 text-[10.5px] font-medium", awake ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-muted")}>{awake ? "online" : booting ? "starting" : "asleep"}</span>{ai.data && <span title={ai.data.message} className={cx("rounded-[10px] px-2 py-0.5 text-[10.5px] font-medium", ai.data.state === "ready" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800")}>{aiLabel(ai.data)}</span>}</p>
+            <p className="flex items-center gap-2 text-[17px] font-semibold">{ASSISTANT}<span className={cx("rounded-[10px] px-2 py-0.5 text-[10.5px] font-medium", awake ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-muted")}>{awake ? "online" : booting ? "starting" : "asleep"}</span>{ai.data && <span title={ai.data.message} className={cx("rounded-[10px] px-2 py-0.5 text-[10.5px] font-medium", ai.data.state === "ready" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800")}>{aiLabel(ai.data)}</span>}</p>
             <p className="truncate text-[12.5px] text-muted">{awake && d ? <Typewriter key={`h${replay}`} text={d.hello} speed={35} /> : ai.data?.state === "ready" ? "Your AI outreach agent. Type or speak." : "Outreach assistant. Type or speak."}</p>
           </div>
           {awake && <Button size="sm" variant="secondary" icon={<RotateCcw className="size-3.5" />} onClick={() => void briefAgain()}>Brief me</Button>}
@@ -90,8 +90,8 @@ export default function HomePage() {
           <div className="grid flex-1 place-items-center bg-[radial-gradient(60%_60%_at_50%_40%,#eef4ff_0%,#ffffff_70%)] p-8 text-center">
             <div className="flex flex-col items-center">
               <Orb state={face} size={190} />
-              <p className="mt-6 text-[20px] font-semibold">{booting ? "Waking up…" : "Vibly is asleep"}</p>
-              <p className="mt-1 max-w-sm text-[13.5px] text-muted">Wake Vibly for a spoken briefing on today&apos;s outreach. Turn your sound on.</p>
+              <p className="mt-6 text-[20px] font-semibold">{booting ? "Waking up…" : `${ASSISTANT} is asleep`}</p>
+              <p className="mt-1 max-w-sm text-[13.5px] text-muted">Wake {ASSISTANT} for a spoken briefing on today&apos;s outreach. Turn your sound on.</p>
               {booting ? (
                 <div className="mt-5 w-72 space-y-1 text-left font-mono text-[11.5px]">
                   {BOOT.slice(0, bootStep).map((l, i) => (
@@ -101,7 +101,7 @@ export default function HomePage() {
                     <p className={cx("flex items-center gap-2", ai.data.state === "ready" ? "text-emerald-600" : "text-amber-700")}><span className="text-blue-500">▸</span>{ai.data.state === "ready" ? `AI: ${ai.data.providerLabel}` : "AI: not on (rule-based helper)"}<span className="ml-auto">{ai.data.state === "ready" ? "OK" : "OFF"}</span></p>
                   )}
                 </div>
-              ) : <Button variant="dark" size="lg" className="mt-6" disabled={!d} icon={<Power className="size-4" />} onClick={wake}>{d ? "Wake Vibly" : "Connecting…"}</Button>}
+              ) : <Button variant="dark" size="lg" className="mt-6" disabled={!d} icon={<Power className="size-4" />} onClick={wake}>{d ? `Wake ${ASSISTANT}` : "Connecting…"}</Button>}
             </div>
           </div>
         )}

@@ -1,11 +1,12 @@
 "use client";
 import { useState } from "react";
-import { AlertTriangle, Bot, Check, ListChecks, Send, Settings as SettingsIcon, Square } from "lucide-react";
+import { Activity, AlertTriangle, Bot, Check, ListChecks, RefreshCw, Send, Settings as SettingsIcon, Square, X } from "lucide-react";
 import { api, timeAgo, useApi } from "@/lib/client";
 import { Button, Input, PageHeader, SURFACE, cx, useToast } from "@/components/ui";
 
 type AiStatus = {
-  state: "ready" | "not_configured" | "no_budget" | "budget_used"; message: string; providerLabel: string; model: string; configured: boolean;
+  state: "ready" | "not_configured" | "no_budget" | "budget_used"; message: string; provider: string; providerLabel: string; model: string; configured: boolean;
+  free: boolean; fallbacks: { id: string; label: string; model: string }[]; requestsToday: number; dailyCap: number;
   budgetUsd: number; spentUsd: number; prices: { model: string; inputPerMillion: number; outputPerMillion: number };
   estimates: { action: string; usd: number }[]; note: string;
 };
@@ -13,6 +14,12 @@ type Settings = { sendingEnabled: boolean; autoReply: boolean; emailConfigured: 
 type System = { database: string; discovery: string; ai: string; email: string; whatsapp: string; storage: string; costs: { totalUsd: number; rows: { provider: string; unit: string; q: number; usd: number; calls: number }[] } };
 type Run = { id: string; title: string; status: string; steps: number; progress: string; error: string | null; updated_at: string };
 type Me = { permissions: string[] };
+type Health = { key: string; label: string; state: "ok" | "warn" | "off" | "error"; detail: string; checkedAt: string };
+const SETUP: Record<string, string[]> = {
+  gemini: ["Create a free API key in Google AI Studio (aistudio.google.com/apikey).", "Add GEMINI_API_KEY=… to .env.local on the server and restart the app.", "Optional: add GROQ_API_KEY=… (console.groq.com/keys) as the automatic fallback and for voice."],
+  groq: ["Create a free API key at console.groq.com/keys.", "Add GROQ_API_KEY=… to .env.local on the server and restart the app."],
+  anthropic: ["Create an API key in the Anthropic Console (console.anthropic.com). API use is paid with prepaid credits.", "Add ANTHROPIC_API_KEY=… to .env.local and restart the app.", "Set a monthly budget below. Nothing is spent while it is $0."],
+};
 
 const usd = (n: number) => `$${n < 0.01 && n > 0 ? n.toFixed(4) : n.toFixed(2)}`;
 
@@ -24,6 +31,8 @@ export default function SettingsPage() {
   const sys = useApi<System>("/api/system/status");
   const runs = useApi<{ runs: Run[] }>("/api/agent/runs");
   const me = useApi<Me>("/api/auth/me");
+  const [refresh, setRefresh] = useState(0);
+  const health = useApi<{ checks: Health[] }>(`/api/system/health${refresh ? `?refresh=1&n=${refresh}` : ""}`);
   const owner = Boolean(me.data?.permissions.includes("settings"));
   const [budget, setBudget] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -66,13 +75,13 @@ export default function SettingsPage() {
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
             <div className="rounded-[10px] border border-line/70 bg-slate-50/70 p-4 text-[13px]">
               <p className="font-medium">Provider</p>
-              <p className="mt-1 text-muted">{a.providerLabel} · model {a.model}</p>
+              <p className="mt-1 text-muted">{a.providerLabel} · model {a.model}{a.free ? " · free tier" : ""}</p>
+              {a.fallbacks.length > 0 && <p className="mt-1 text-muted">Automatic fallback when it is rate-limited: {a.fallbacks.map((f) => `${f.label} (${f.model})`).join(", ")}</p>}
+              {a.free && <p className="mt-1 text-muted">AI requests today: <span className="font-medium tabular-nums text-ink">{a.requestsToday}</span> of {a.dailyCap} (AI_DAILY_REQUEST_CAP)</p>}
               <p className="mt-1 text-muted">API key on the server: {a.configured ? <span className="font-medium text-emerald-700">present</span> : <span className="font-medium text-amber-800">missing</span>} (the key itself is never shown or sent to the browser)</p>
               {!a.configured && (
                 <ol className="mt-3 list-decimal space-y-1 pl-5 text-muted">
-                  <li>Create an API key in the Anthropic Console (console.anthropic.com). API use is paid with prepaid credits; a claude.ai subscription does not include it.</li>
-                  <li>Add <code className="rounded bg-white px-1">ANTHROPIC_API_KEY=…</code> to <code className="rounded bg-white px-1">.env.local</code> on the server and restart the app.</li>
-                  <li>Set a monthly budget below. Nothing is spent while it is $0.</li>
+                  {(SETUP[a.provider] || SETUP.gemini).map((l) => <li key={l}>{l}</li>)}
                 </ol>
               )}
               <div className="mt-4 flex flex-wrap items-end gap-2">
@@ -81,12 +90,12 @@ export default function SettingsPage() {
                   <Input type="number" min={0} max={1000} step={1} className="w-32" disabled={!owner} value={budget ?? String(a.budgetUsd)} onChange={(e) => setBudget(e.target.value)} />
                 </label>
                 {owner && <Button size="sm" loading={busy === "budget"} onClick={() => void save("budget", { aiBudgetUsd: Number(budget ?? a.budgetUsd) || 0 }, "Budget saved")}>Save budget</Button>}
-                <p className="w-full text-[12px] text-muted">Spent this month: {usd(a.spentUsd)}. AI stops automatically when the budget is reached.{owner ? "" : " Only the owner can change this."}</p>
+                <p className="w-full text-[12px] text-muted">{a.free ? "The free tier doesn't use this budget; it applies only to paid providers. " : ""}Spent this month: {usd(a.spentUsd)}. AI stops automatically when the budget is reached.{owner ? "" : " Only the owner can change this."}</p>
               </div>
             </div>
             <div className="rounded-[10px] border border-line/70 p-4 text-[13px]">
-              <p className="font-medium">Estimated cost before you turn it on</p>
-              <p className="mt-1 text-[12px] text-muted">{a.prices.model}: ${a.prices.inputPerMillion} per million input tokens, ${a.prices.outputPerMillion} per million output tokens (list price).</p>
+              <p className="font-medium">{a.free ? "Cost" : "Estimated cost before you turn it on"}</p>
+              <p className="mt-1 text-[12px] text-muted">{a.free ? `${a.prices.model} on the free tier: $0 per call.` : `${a.prices.model}: $${a.prices.inputPerMillion} per million input tokens, $${a.prices.outputPerMillion} per million output tokens (list price).`}</p>
               <table className="mt-2 w-full text-[12.5px]">
                 <tbody>
                   {a.estimates.map((e) => (
@@ -118,6 +127,27 @@ export default function SettingsPage() {
               note="Off: replies to businesses are drafted for a person to approve. Recommended: off." onChange={(v) => void save("auto", { autoReply: v }, "Saved")} />
           </div>
         )}
+      </section>
+
+      {/* Health */}
+      <section className={cx(SURFACE, "p-5")}>
+        <div className="flex items-start gap-3">
+          <div className="grid size-9 place-items-center rounded-[10px] bg-emerald-50 text-emerald-700"><Activity className="size-5" /></div>
+          <div className="min-w-0 flex-1">
+            <p className="text-[15px] font-semibold">Service health</p>
+            <p className="mt-1 text-[13px] text-muted">Live checks with free metadata calls: each proves the key works, not just that one is set.</p>
+          </div>
+          <Button size="sm" variant="secondary" icon={<RefreshCw className="size-3.5" />} loading={health.loading} onClick={() => setRefresh((n) => n + 1)}>Check now</Button>
+        </div>
+        <div className="mt-3 grid gap-2 text-[13px] sm:grid-cols-2">
+          {health.data?.checks.map((c) => (
+            <div key={c.key} className="flex items-start gap-2 rounded-[10px] border border-line/70 px-3 py-2">
+              {c.state === "ok" ? <Check className="mt-0.5 size-3.5 shrink-0 text-emerald-600" /> : c.state === "error" ? <X className="mt-0.5 size-3.5 shrink-0 text-rose-600" /> : <AlertTriangle className={cx("mt-0.5 size-3.5 shrink-0", c.state === "off" ? "text-slate-400" : "text-amber-600")} />}
+              <span><span className="font-medium">{c.label}:</span> <span className="text-muted">{c.detail}</span></span>
+            </div>
+          )) || <p className="text-muted">Checking…</p>}
+        </div>
+        {health.data?.checks[0] && <p className="mt-2 text-[11.5px] text-muted">Checked {timeAgo(health.data.checks[0].checkedAt)}.</p>}
       </section>
 
       {/* Services */}

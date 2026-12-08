@@ -453,7 +453,7 @@ function ResearchPanel({ research, busy, onRun }: { research: Research; busy: bo
   const head = (
     <div className="flex flex-wrap items-center gap-2">
       <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted"><FileSearch className="size-3.5" />Research report</p>
-      {research?.finished_at && <span className="text-xs text-muted">{timeAgo(research.finished_at)} · {research.engine === "claude" ? "AI analysis" : "rule-based"}</span>}
+      {research?.finished_at && <span className="text-xs text-muted">{timeAgo(research.finished_at)} · {research.engine === "ai" || research.engine === "claude" ? "AI analysis" : "rule-based"}</span>}
       <Button size="sm" variant="secondary" className="ml-auto" loading={busy || Boolean(pending)} onClick={onRun}>{pending ? (research!.status === "running" ? "Researching…" : "Queued…") : research ? "Run again" : "Research this business"}</Button>
     </div>
   );

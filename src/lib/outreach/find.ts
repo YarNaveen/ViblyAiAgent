@@ -2,7 +2,8 @@ import crypto from "node:crypto";
 import { env } from "../config";
 import { recordCost } from "../costs";
 import { detectIndustry } from "../playbooks";
-import { readPage, safeUrl } from "../web";
+import { ai } from "./find-deps";
+import { phoneKey, readPage, safeUrl } from "../web";
 
 /**
  * Lead discovery from permitted sources only:
@@ -18,19 +19,32 @@ import { readPage, safeUrl } from "../web";
 export type FoundBusiness = {
   place_id: string; name: string; category: string; industry: string; address: string; area: string; phone: string;
   website: string; maps_url: string; rating: number | null; reviews: number | null; description: string; types: string[];
-  source: "google_places" | "osm" | "demo"; demo: boolean; email?: string;
+  source: "google_places" | "osm" | "demo" | "gemini_search"; demo: boolean; email?: string;
+  /** Where the information came from (Google Search via Gemini), and the search pages Google cited. */
+  source_url?: string; evidence?: string[];
 };
-export type Enrichment = { email: string; socials: Record<string, string>; gaps: string[]; score: number; siteOk: boolean };
+/**
+ * contact_confidence: "verified_on_site" = the business's own website shows the phone/email;
+ * "listing" = from its official listing (Google Places / OpenStreetMap); "search_only" = only
+ * from Google Search results via Gemini, not confirmed; "none" = no contact found.
+ */
+export type ContactConfidence = "verified_on_site" | "listing" | "search_only" | "none";
+export type Enrichment = { email: string; phone: string; socials: Record<string, string>; gaps: string[]; score: number; siteOk: boolean; confidence: ContactConfidence; verifiedAt: string | null };
 
-export type DiscoverySource = "google_places" | "osm" | "demo";
+export type DiscoverySource = "google_places" | "osm" | "demo" | "gemini_search";
+/** Google Places if its key is set; else Google Search via Gemini if Gemini is set; else OpenStreetMap. DISCOVERY_SOURCE overrides. */
 export function discoverySource(): DiscoverySource {
   if (env.placesKey) return "google_places";
-  return env.discoverySource === "demo" ? "demo" : "osm";
+  if (env.discoverySource === "demo") return "demo";
+  if (env.discoverySource === "osm") return "osm";
+  if (env.discoverySource === "gemini_search") return "gemini_search";
+  return ai.geminiConfigured() ? "gemini_search" : "osm";
 }
 export const SOURCE_LABEL: Record<DiscoverySource, string> = {
   google_places: "Google Places",
   osm: "OpenStreetMap (free)",
   demo: "Sample businesses",
+  gemini_search: "Google Search via Gemini (free tier)",
 };
 
 /** One page (≤20) of results. Returns the token for the next page, if any. */
@@ -38,6 +52,7 @@ export async function searchPage(textQuery: string, category: string, pageSize: 
   const src = discoverySource();
   if (src === "demo") return { items: pageToken ? [] : demoBusinesses(category, textQuery, pageSize) };
   if (src === "osm") return osmPage(textQuery, category, pageSize, pageToken);
+  if (src === "gemini_search") return { items: pageToken ? [] : await ai.geminiSearch(textQuery, category, pageSize) };
   return googlePage(textQuery, category, pageSize, pageToken);
 }
 
@@ -203,6 +218,8 @@ export async function enrich(b: FoundBusiness): Promise<Enrichment> {
   let socials: Record<string, string> = {};
   let email = "";
   let siteOk = false;
+  let sitePhones: string[] = [];
+  let siteEmails: string[] = [];
   if (b.demo) {
     email = `hello@${b.name.toLowerCase().replace(/[^a-z0-9]+/g, "")}.test`;
     siteOk = Boolean(b.website);
@@ -213,16 +230,31 @@ export async function enrich(b: FoundBusiness): Promise<Enrichment> {
       siteOk = home.text.length > 200;
       socials = home.socials;
       let emails = home.emails;
-      if (!emails.length) {
-        const contact = home.links.find((l) => /contact|reach|about/i.test(l));
-        if (contact) emails = (await readPage(contact))?.emails || [];
+      sitePhones = home.phones;
+      const contact = home.links.find((l) => /contact|reach|about/i.test(l));
+      if (contact && (!emails.length || (b.phone && !sitePhones.length))) {
+        const page = await readPage(contact);
+        if (!emails.length) emails = page?.emails || [];
+        sitePhones = [...sitePhones, ...(page?.phones || [])];
       }
+      siteEmails = emails;
       const domain = new URL(home.url).hostname.replace(/^www\./, "");
       email = emails.find((e) => e.endsWith("@" + domain)) || emails[0] || "";
     }
   }
-  // The business published this address on its own public OpenStreetMap listing.
+  // Contact confidence: did the business's own website confirm what the listing or search said?
+  const phoneOnSite = Boolean(b.phone) && sitePhones.some((p) => phoneKey(p) === phoneKey(b.phone));
+  let phone = b.phone;
+  if (!phone && sitePhones.length && b.source === "gemini_search") phone = sitePhones[0];
+  const searchEmailOnSite = Boolean(b.email) && siteEmails.includes(String(b.email).toLowerCase());
+  // The business published this address on its public listing (OpenStreetMap) or it was in search results.
   if (!email && b.email && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(b.email)) email = b.email;
+  const emailFromSite = Boolean(email) && siteEmails.includes(email);
+  let confidence: ContactConfidence = "none";
+  if (b.demo) confidence = "none";
+  else if (emailFromSite || phoneOnSite || searchEmailOnSite || (phone && phone !== b.phone)) confidence = "verified_on_site";
+  else if (b.source === "gemini_search" && (email || phone)) confidence = "search_only";
+  else if (email || phone) confidence = "listing";
   const gaps: string[] = [];
   let score = 30;
   if (!b.website) { gaps.push("No website"); score += 25; } else if (!siteOk) { gaps.push("Website could not be read or looks thin"); score += 15; }
@@ -231,8 +263,9 @@ export async function enrich(b: FoundBusiness): Promise<Enrichment> {
   if (b.reviews != null && b.reviews < 50) { gaps.push(`Only ${b.reviews} Google reviews`); score += 10; }
   if (b.rating != null && b.rating >= 4.2) score += 10; // good businesses with weak marketing convert best
   if (email) score += 10; else gaps.push("No public email (contact manually)");
-  if (b.phone) score += 5;
-  return { email, socials, gaps, score: Math.min(100, score), siteOk };
+  if (phone) score += 5;
+  if (confidence === "search_only") gaps.push("Contact details come only from search results: not yet confirmed on the business's own website");
+  return { email, phone, socials, gaps, score: Math.min(100, score), siteOk, confidence, verifiedAt: confidence === "verified_on_site" ? new Date().toISOString() : null };
 }
 
 /* ---------------------------------- Demo ---------------------------------- */

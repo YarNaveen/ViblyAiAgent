@@ -4,7 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { Bot, Clapperboard, LayoutGrid, Loader2, LogOut, Menu, Radar, Search, Settings, Users, X } from "lucide-react";
 import { RobotHead } from "robot-heads";
-import { AssistantDock, dockStore, useAiStatus } from "@/components/assistant";
+import { ASSISTANT, AssistantDock, dockStore, useAiStatus } from "@/components/assistant";
 import { ToastProvider, cx } from "@/components/ui";
 
 type Me = { user: { name: string; email: string } | null; setupNeeded: boolean };
@@ -151,11 +151,11 @@ function AskVibly({ path, replies, onPick }: { path: string; replies: number; on
   const inner = (
     <>
       <span className="relative shrink-0">
-        <RobotHead state="happy" size={34} antenna={false} floorShadow={false} aria-label="Vibly" />
+        <RobotHead state="happy" size={34} antenna={false} floorShadow={false} aria-label={ASSISTANT} />
         {replies > 0 && <span className="absolute -right-1 -top-1 grid size-4 place-items-center rounded-full bg-rose-500 text-[9px] font-semibold text-white ring-2 ring-white">{replies}</span>}
       </span>
       <span className="min-w-0 text-left">
-        <span className="block text-[12.5px] font-medium text-white">Ask Vibly</span>
+        <span className="block text-[12.5px] font-medium text-white">Ask {ASSISTANT}</span>
         <span className="block truncate text-[11px] text-white/70">{replies ? `${replies} new ${replies === 1 ? "reply" : "replies"} waiting` : "Status, tasks, how-to"}</span>
       </span>
     </>

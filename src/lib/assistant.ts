@@ -18,7 +18,8 @@ import { recoverResearch, requestResearch } from "./research";
  * sending always needs a human to press Approve & send.
  */
 
-export const ASSISTANT_NAME = "Vibly";
+export { ASSISTANT_NAME } from "./config";
+import { ASSISTANT_NAME } from "./config";
 
 export type Card = { title: string; lines: string[]; href?: string; tone?: "ok" | "warn" | "info" };
 export type Reply = { reply: string; speak: string; cards?: Card[]; actions?: { label: string; href?: string; say?: string }[] };
@@ -217,7 +218,7 @@ Intents: status (overall report), attention (what needs the user), discover (fin
 Facts now: ${JSON.stringify({ ...s, systems: s.systems.map((x) => `${x.label}: ${x.ok ? x.on : x.off}`), jobsRunning: s.jobsRunning.length, jobsPaused: s.jobsPaused.length, jobsFailed: s.jobsFailed.length })}
 Feature notes: ${Object.values(TOPICS).map((t) => `${t.title}: ${t.text}`).join(" | ")}`,
     messages: [...history.slice(-6), { role: "user", content: text }],
-    schema: INTENT_SCHEMA, effort: "low", maxTokens: 2000, ref: "assistant.intent",
+    schema: INTENT_SCHEMA, effort: "low", maxTokens: 2000, ref: "assistant.intent", tier: "fast",
   });
   return { ...data, count: data.count || undefined, category: data.category || undefined, location: data.location || undefined, topic: data.topic || undefined };
 }

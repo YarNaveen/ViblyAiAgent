@@ -1,3 +1,4 @@
+import * as cheerio from "cheerio";
 /**
  * Polite, safe reading of a business's own public website.
  * - Only http(s) on standard ports, never internal/private addresses.
@@ -88,7 +89,24 @@ export async function robotsAllowed(url: URL): Promise<boolean> {
 
 /* ------------------------------- Page reading ------------------------------ */
 
-export type Page = { url: string; fetchedAt: string; title: string; description: string; text: string; links: string[]; emails: string[]; socials: Record<string, string>; images: number };
+export type Page = { url: string; fetchedAt: string; title: string; description: string; text: string; links: string[]; emails: string[]; phones: string[]; socials: Record<string, string>; images: number };
+
+/** Digits only, Indian numbers normalised to their last 10 digits (for comparing). */
+export const phoneKey = (p: string) => { const d = p.replace(/\D/g, ""); return d.length > 10 ? d.slice(-10) : d; };
+
+/** Phone numbers the page itself shows: tel: links (parsed with Cheerio) and Indian mobile/landline patterns in its text. */
+export function phonesIn(html: string, text: string): string[] {
+  const out = new Map<string, string>();
+  const $ = cheerio.load(html);
+  $("a[href^='tel:']").each((_, a) => {
+    const raw = decodeURIComponent(($(a).attr("href") || "").slice(4)).trim();
+    if (phoneKey(raw).length >= 10) out.set(phoneKey(raw), raw);
+  });
+  for (const m of text.matchAll(/(?:\+?91[\s-]?|0)?(?:[6-9]\d{4}[\s-]?\d{5}|\d{2,4}[\s-]\d{6,8})\b/g)) {
+    if (phoneKey(m[0]).length >= 10) out.set(phoneKey(m[0]), m[0].trim());
+  }
+  return [...out.values()].slice(0, 10);
+}
 
 const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 const BAD_EMAIL = /\.(png|jpe?g|gif|webp|svg)$|example\.|sentry|wixpress|domain\.com|email\.com|@2x|godaddy|yourdomain/i;
@@ -131,6 +149,7 @@ export async function readPage(raw: string): Promise<Page | null> {
   return {
     url: r.finalUrl, fetchedAt: new Date().toISOString(), title, description, text: htmlToText(html).slice(0, 12000),
     links: [...new Set(links)].slice(0, 200), emails: [...emails].filter((e) => !BAD_EMAIL.test(e) && e.length < 80), socials,
+    phones: phonesIn(html, htmlToText(html)),
     images: (html.match(/<img\b/gi) || []).length,
   };
 }

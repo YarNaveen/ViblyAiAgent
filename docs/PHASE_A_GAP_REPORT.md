@@ -169,3 +169,62 @@ A payment gateway such as Razorpay or Stripe, in test mode first.
 - **Tests.** 44 automated tests, including the real chat endpoint over SSE, cancel and resume, approval pause, budget stop and no silent fallback.
 
 **Not yet verified:** a real call to the Claude API. It needs `ANTHROPIC_API_KEY` in `.env.local` and a budget above $0 in Settings.
+
+## FRIDAY on Gemini + Groq (2026-12-08)
+
+**Data.**
+- RLS is on for all 17 tables plus the 6 new `archive_*` tables.
+- The sample data was moved to `archive_*` tables and then removed from the live tables in one transaction: 47 sample leads, 6 messages (including the 3 simulated sends), 11 research reports, 1 vendor detail and 4 sample discovery jobs.
+- No real vendor records existed.
+
+**AI brain (src/lib/ai).**
+- **Primary:** Gemini via `@google/genai`.
+  - `gemini-3.5-flash` for agent turns and drafts; `gemini-3.5-flash-lite` for classification, research and reply triage.
+  - The 2.5 models are closed to new keys (Google answers 404).
+- **Fallback:** Groq via `groq-sdk`, `openai/gpt-oss-120b`. `llama-3.3-70b-versatile` is not offered on this Groq account.
+- **History format.** History is provider-neutral, so a task can move from Gemini to Groq mid-run.
+  - Gemini 3 thought signatures are replayed unchanged.
+  - Tool steps from another provider are given to Gemini as text notes.
+- **When the fallback takes over:**
+  - Gemini rate-limited (429) or overloaded (503).
+  - Gemini doesn't answer within 45 s, or its stream stalls. This includes a watchdog for streams that hang.
+  - It never takes over after text was already shown, so nothing is said twice.
+- **Cost and limits.**
+  - Free tiers record $0 in the cost ledger and are limited by `AI_DAILY_REQUEST_CAP`.
+  - Paid providers still use the monthly $ budget.
+- **Prompt rules.** The agent's system prompt forbids asking for secrets in chat, offering actions it can't do, and markdown.
+
+**Voice.**
+- `/api/voice/transcribe` uses Groq Whisper `whisper-large-v3-turbo`: signed-in users only, 8 MB cap, 40 clips per 10 minutes, audio not stored.
+- The mic records with MediaRecorder; press again to stop, with a 45 s maximum. Without Groq it falls back to the browser's recogniser.
+- Replies are spoken in Indian English when the browser has such a voice; the mute toggle is remembered.
+
+**Executive briefing.** "Wake FRIDAY" compiles live Supabase numbers and speaks them. Browsers only allow speech after a click.
+
+**Discovery.**
+- New source: Google Search grounding via Gemini, with the source URL saved on each lead.
+- Contacts are checked on the business's own website (fetch + Cheerio: `tel:` links and Indian number patterns, plus emails).
+- Each lead stores `contact_confidence` (`verified_on_site`, `listing`, `search_only` or `none`) and `verified_at`.
+- **Live result:** this Gemini key has no Google Search grounding quota. Google answers "exceeded your current quota" on every model, while plain Gemini works. Discovery jobs therefore fail with a plain explanation and nothing is invented.
+- **To enable it:** turn on billing for the Google AI Studio project, or add `GOOGLE_PLACES_API_KEY`, or set `DISCOVERY_SOURCE=osm`.
+- **Before showing grounded results to customers,** review Google's grounding terms (display of search suggestions, storage of results).
+
+**Health.**
+- `/api/system/health` and Settings → Service health make real checks:
+  - Gemini: a tiny generation.
+  - Groq: the model list, confirming the chat and Whisper models exist.
+  - Grounding: a probe at most every 6 h.
+  - Resend: the domains list.
+  - WhatsApp: configuration only.
+- Results are cached for 60 s. No secrets are returned.
+
+**Verified live (free tier).**
+- Gemini: tool call plus continuation, and JSON output.
+- Groq: tool call plus continuation, and JSON output.
+- Gemini continuing from a Groq tool step.
+- A real chat in the UI where Gemini hit its quota mid-task and Groq finished correctly.
+- Whisper transcription of a spoken clip through the real route.
+
+**Still open.**
+- Resend has no verified sending domain and `OUTREACH_FROM` is unset, so email stays held. The sending switch stays off.
+- WhatsApp Cloud API is not configured.

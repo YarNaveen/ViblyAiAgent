@@ -96,7 +96,7 @@ Replies: under 90 words, same language as their message.`,
         needs_human: { type: "boolean" }, reason: { type: "string" }, reply: { type: "string" },
       },
     },
-    effort: "medium", maxTokens: 4000, ref: "reply",
+    effort: "medium", maxTokens: 4000, ref: "reply", tier: "fast",
   });
   return { ...data, engine: "ai" };
 }

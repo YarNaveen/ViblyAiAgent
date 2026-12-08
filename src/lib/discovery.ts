@@ -109,7 +109,7 @@ async function runUnit(job: DiscoveryJob) {
       counts.found++;
       if (await get("SELECT id FROM leads WHERE place_id = ?", b.place_id)) { counts.skipped++; continue; }
       if (!passesBasic(b, f)) { counts.filtered++; continue; }
-      const e: Enrichment = await enrich(b).catch(() => ({ email: "", socials: {}, gaps: [], score: 30, siteOk: false }));
+      const e: Enrichment = await enrich(b).catch((): Enrichment => ({ email: "", phone: b.phone, socials: {}, gaps: [], score: 30, siteOk: false, confidence: b.source === "gemini_search" && b.phone ? "search_only" : b.phone ? "listing" : "none", verifiedAt: null }));
       const hasSocial = Boolean(e.socials.instagram || e.socials.facebook || e.socials.youtube);
       if ((f.social === "has" && !hasSocial) || (f.social === "none" && hasSocial)) { counts.filtered++; continue; }
       await insertDiscoveredLead(b, e, job, category);
@@ -131,16 +131,17 @@ async function runUnit(job: DiscoveryJob) {
   });
 }
 
-async function insertDiscoveredLead(b: FoundBusiness, e: { email: string; socials: Record<string, string>; gaps: string[]; score: number }, job: DiscoveryJob, category: string) {
+async function insertDiscoveredLead(b: FoundBusiness, e: Enrichment, job: DiscoveryJob, category: string) {
   const t = now();
   const suppressed = Boolean(e.email && await get("SELECT email FROM outreach_suppressions WHERE email = ?", e.email.toLowerCase()));
   await insert("leads", {
     id: uid("ld_"), created_by: job.created_by, job_id: job.id, search: `${category} · ${[job.city, job.state, job.country].filter(Boolean).join(", ")}`,
     place_id: b.place_id, name: b.name, category: b.category || category, industry: b.industry, address: b.address, area: b.area || job.city,
-    country: job.country, state: job.state, city: job.city, phone: b.phone, email: e.email, website: b.website, maps_url: b.maps_url,
+    country: job.country, state: job.state, city: job.city, phone: e.phone || b.phone, email: e.email, website: b.website, maps_url: b.maps_url,
     rating: b.rating, reviews: b.reviews, description: b.description, socials: e.socials, gaps: e.gaps, score: e.score,
     status: suppressed ? "unsubscribed" : "new", token: crypto.randomBytes(16).toString("base64url"), demo: b.demo,
-    source: b.source, source_ref: b.maps_url || b.place_id, discovered_at: t, created_at: t, updated_at: t,
+    source: b.source, source_ref: b.source_url || b.maps_url || b.place_id, discovered_at: t, created_at: t, updated_at: t,
+    source_url: b.source_url || b.maps_url || "", contact_confidence: e.confidence, verified_at: e.verifiedAt,
   });
 }
 

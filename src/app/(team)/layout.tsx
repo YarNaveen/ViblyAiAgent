@@ -2,9 +2,9 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { Bot, Clapperboard, LayoutGrid, Loader2, LogOut, Menu, MessageSquareText, Radar, Search, Users, X } from "lucide-react";
+import { Bot, Clapperboard, LayoutGrid, Loader2, LogOut, Menu, Radar, Search, Users, X } from "lucide-react";
 import { RobotHead } from "robot-heads";
-import { AssistantDock } from "@/components/assistant";
+import { AssistantDock, dockStore } from "@/components/assistant";
 import { ToastProvider, cx } from "@/components/ui";
 
 type Me = { user: { name: string; email: string } | null; setupNeeded: boolean };
@@ -66,7 +66,7 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
         </div>
         {mobile && <div className="fixed inset-0 z-40 bg-slate-900/30 lg:hidden" onClick={() => setMobile(false)} />}
 
-        <aside className={cx("fixed inset-y-3 left-3 z-50 w-[236px] flex-col rounded-[10px] border border-white/80 bg-white/90 p-3 shadow-[0_20px_50px_-25px_rgba(15,27,45,0.35)] no-scrollbar overflow-y-auto backdrop-blur-xl lg:flex", mobile ? "flex" : "hidden")}>
+        <aside className={cx("fixed inset-y-3 left-3 z-50 w-[236px] flex-col rounded-[10px] border border-white/80 bg-white/90 p-3 shadow-[0_20px_50px_-25px_rgba(15,27,45,0.35)] backdrop-blur-xl lg:flex", mobile ? "flex" : "hidden")}>
           <div className="flex items-center gap-2.5 px-2 pb-3 pt-1">
             <RobotHead state="idle" size={34} antenna={false} floorShadow={false} aria-label="Vibly" />
             <div className="min-w-0 flex-1">
@@ -93,18 +93,15 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
             })}
           </nav>
 
-          <p className="mb-1 mt-5 px-2 text-[10.5px] font-medium uppercase tracking-[0.12em] text-muted/80">Pipeline</p>
-          <Suspense fallback={null}><PipelineLinks path={path} counts={counts} onPick={() => setMobile(false)} /></Suspense>
+          {/* Pipeline scrolls on short screens so the footer below always stays visible */}
+          <div className="no-scrollbar -mx-1 mt-4 min-h-0 flex-1 overflow-y-auto px-1">
+            <p className="mb-1 px-2 text-[10.5px] font-medium uppercase tracking-[0.12em] text-muted/80">Pipeline</p>
+            <Suspense fallback={null}><PipelineLinks path={path} counts={counts} onPick={() => setMobile(false)} /></Suspense>
+          </div>
 
-          <div className="mt-auto space-y-2 pt-4">
-            <Link href="/leads?status=replied" onClick={() => setMobile(false)} className="flex items-center gap-3 rounded-[10px] bg-gradient-to-br from-sky-50 to-blue-50 p-3 ring-1 ring-blue-100 transition hover:ring-blue-200">
-              <span className="relative grid size-9 place-items-center rounded-[10px] bg-gradient-to-br from-sky-400 to-blue-600 text-white">
-                <MessageSquareText className="size-4" />
-                {(counts.replied || 0) > 0 && <span className="absolute -right-1 -top-1 grid size-4 place-items-center rounded-full bg-rose-500 text-[9px] font-semibold ring-2 ring-white">{counts.replied}</span>}
-              </span>
-              <span className="min-w-0"><span className="block text-[12.5px] font-medium">New messages</span><span className="block text-[11px] text-muted">{counts.replied || 0} waiting for you</span></span>
-            </Link>
-            <div className="flex items-center gap-2.5 rounded-[10px] px-2 py-1.5">
+          <div className="shrink-0 space-y-1.5 border-t border-line/70 pt-2.5">
+            <AskVibly path={path} replies={counts.replied || 0} onPick={() => setMobile(false)} />
+            <div className="flex items-center gap-2.5 rounded-[10px] px-1.5 py-1">
               <span className="grid size-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#60a5fa] to-[#1d4ed8] text-[11px] font-semibold text-white">{(me.user.name || me.user.email).slice(0, 2).toUpperCase()}</span>
               <span className="min-w-0 flex-1"><span className="block truncate text-[12.5px] font-medium">{me.user.name}</span><span className="block truncate text-[11px] text-muted">{me.user.email}</span></span>
               <button onClick={() => void logout()} className="grid size-8 place-items-center rounded-[10px] text-muted hover:bg-slate-100 hover:text-ink" aria-label="Sign out" title="Sign out"><LogOut className="size-4" /></button>
@@ -137,11 +134,31 @@ function PipelineLinks({ path, counts, onPick }: { path: string; counts: Counts;
     <div className="space-y-0.5">
       {PIPELINE.map((p) => (
         <Link key={p.id} href={`/leads?status=${p.id}`} onClick={onPick}
-          className={cx("flex items-center gap-3 rounded-[10px] px-2.5 py-1.5 text-[13px] transition", status === p.id ? "bg-blue-50 font-medium text-blue-700" : "text-ink/70 hover:bg-slate-100 hover:text-ink")}>
+          className={cx("flex items-center gap-3 rounded-[10px] px-2.5 py-[5px] text-[13px] transition", status === p.id ? "bg-blue-50 font-medium text-blue-700" : "text-ink/70 hover:bg-slate-100 hover:text-ink")}>
           <span className={cx("ml-1 size-2 rounded-full", p.dot)} />{p.label}
           <span className="ml-auto text-[11.5px] tabular-nums text-muted">{counts[p.id] ?? 0}</span>
         </Link>
       ))}
     </div>
   );
+}
+
+/** Sidebar shortcut to Vibly: opens the assistant panel, or the Assistant page where the chat is on screen already. */
+function AskVibly({ path, replies, onPick }: { path: string; replies: number; onPick: () => void }) {
+  const onPage = path.startsWith("/home") || path.startsWith("/overview");
+  const inner = (
+    <>
+      <span className="relative shrink-0">
+        <RobotHead state="happy" size={34} antenna={false} floorShadow={false} aria-label="Vibly" />
+        {replies > 0 && <span className="absolute -right-1 -top-1 grid size-4 place-items-center rounded-full bg-rose-500 text-[9px] font-semibold text-white ring-2 ring-white">{replies}</span>}
+      </span>
+      <span className="min-w-0 text-left">
+        <span className="block text-[12.5px] font-medium text-white">Ask Vibly</span>
+        <span className="block truncate text-[11px] text-white/70">{replies ? `${replies} new ${replies === 1 ? "reply" : "replies"} waiting` : "Status, tasks, how-to"}</span>
+      </span>
+    </>
+  );
+  const cls = "flex w-full items-center gap-2.5 rounded-[10px] bg-gradient-to-br from-[#1e3a8a] via-[#2563eb] to-[#38bdf8] px-2.5 py-2 shadow-md shadow-blue-600/25 transition hover:brightness-110";
+  if (onPage) return <Link href="/home" onClick={onPick} className={cls}>{inner}</Link>;
+  return <button type="button" onClick={() => { dockStore.set(!dockStore.get()); onPick(); }} className={cls}>{inner}</button>;
 }

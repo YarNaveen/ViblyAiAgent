@@ -113,7 +113,7 @@ svg .origin-center { transform-box: fill-box; transform-origin: center; }
 .work-bg { background-color: #f3f5f9; background-image: radial-gradient(rgba(15,27,45,0.06) 1px, transparent 1px); background-size: 22px 22px; }
 .glass { background: rgba(255,255,255,0.42); border: 1px solid rgba(255,255,255,0.7); backdrop-filter: blur(14px) saturate(140%); -webkit-backdrop-filter: blur(14px) saturate(140%); }
 .glass-strong { background: rgba(255,255,255,0.78); border: 1px solid rgba(255,255,255,0.9); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
-.sheet { background: #fff; border-radius: 10px 10px 0 0; box-shadow: 0 -20px 60px -30px rgba(37,99,235,0.35); }
+.sheet { background: #fff; border-radius: 10px; border: 1px solid rgba(255,255,255,0.8); box-shadow: 0 24px 60px -34px rgba(30,64,175,0.45); }
 .text-grad { -webkit-background-clip: text; background-clip: text; color: transparent; }
 .glass-bar {
   background: linear-gradient(180deg, rgba(255,255,255,0.95) 0%, rgba(207,226,250,0.75) 35%, rgba(147,190,245,0.75) 100%);

@@ -5,6 +5,9 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 
 export const cx = clsx;
 
+/** The shared surface for panels and lists: white, hairline border and the Overview's soft blue shadow. */
+export const SURFACE = "rounded-[10px] border border-line/80 bg-white shadow-[0_14px_36px_-24px_rgba(30,64,175,0.4)]";
+
 type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "ghost" | "danger" | "dark"; size?: "sm" | "md" | "lg"; loading?: boolean; icon?: ReactNode };
 export function Button({ variant = "primary", size = "md", loading, icon, className, children, disabled, ...rest }: BtnProps) {
   return (
@@ -31,7 +34,7 @@ export function Button({ variant = "primary", size = "md", loading, icon, classN
 }
 
 export function Card({ className, children, ...rest }: { className?: string; children: ReactNode } & React.HTMLAttributes<HTMLDivElement>) {
-  return <div {...rest} className={cx("rounded-[10px] bg-panel border border-line/80 shadow-[0_10px_30px_-18px_rgba(30,64,175,0.25)]", className)}>{children}</div>;
+  return <div {...rest} className={cx(SURFACE, className)}>{children}</div>;
 }
 
 export function Field({ label, hint, children, className }: { label: string; hint?: string; children: ReactNode; className?: string }) {
@@ -85,15 +88,6 @@ export function PageHeader({ title, subtitle, actions, icon }: { title: string; 
   );
 }
 
-/** Small inline number + label chip for page headers. */
-export function Chip({ label, value, dot }: { label: string; value: ReactNode; dot: string }) {
-  return (
-    <span className="flex items-center gap-2 rounded-[10px] border border-line bg-white px-3 py-1.5 text-[12.5px] text-muted shadow-sm">
-      <span className={cx("size-2 rounded-full", dot)} />{label}<b className="font-semibold text-ink tabular-nums">{value}</b>
-    </span>
-  );
-}
-
 /** Button that opens a small floating panel (filters, forms) and closes on outside click or Escape. */
 export function Popover({ trigger, children, align = "right", width = 320, open, onOpenChange }: { trigger: (open: boolean) => ReactNode; children: ReactNode; align?: "left" | "right"; width?: number; open?: boolean; onOpenChange?: (o: boolean) => void }) {
   const [inner, setInner] = useState(false);
@@ -118,11 +112,6 @@ export function Popover({ trigger, children, align = "right", width = 320, open,
       )}
     </div>
   );
-}
-
-/** The white sheet with a rounded top that holds the Overview content. */
-export function Sheet({ children, className }: { children: ReactNode; className?: string }) {
-  return <section className={cx("sheet page-in -mx-4 min-h-[60vh] px-5 pb-12 pt-7 md:-mx-6 md:px-8 md:pt-8", className)}><div className="mx-auto max-w-[1440px]">{children}</div></section>;
 }
 
 export function Empty({ icon, title, text, action }: { icon?: ReactNode; title: string; text?: string; action?: ReactNode }) {

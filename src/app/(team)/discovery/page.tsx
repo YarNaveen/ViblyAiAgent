@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Ban, Check, ListChecks, MapPin, Pause, Play, Plus, Radar, Search, SlidersHorizontal } from "lucide-react";
+import { Ban, Check, ListChecks, MapPin, Pause, Play, Plus, Radar, Search, SlidersHorizontal, UserPlus } from "lucide-react";
 import { api, timeAgo, useApi } from "@/lib/client";
-import { Badge, Button, Chip, Field, Input, PageHeader, Popover, Select, cx, useToast } from "@/components/ui";
+import { Badge, Button, Field, Input, PageHeader, Popover, SURFACE, Select, cx, useToast } from "@/components/ui";
+import { StatCard, StatRow } from "@/components/kpi";
 
 type Job = {
   id: string; name: string; location: string; categories: string[]; keywords: string; per_category: number; status: string;
@@ -79,16 +80,17 @@ export default function DiscoveryPage() {
   return (
     <div className="flex flex-col gap-4 lg:h-[calc(100vh-32px)]">
       <PageHeader title="Discovery" subtitle="Find businesses by area and category. Nothing is sent: results land in Vendors for review." icon={<Radar className="size-5" />}
-        actions={<>
-          <Chip label="Jobs" value={jobs.length} dot="bg-sky-400" />
-          <Chip label="Found" value={sum("found")} dot="bg-violet-400" />
-          <Chip label="Added" value={sum("added")} dot="bg-emerald-400" />
-          <Chip label="Skipped" value={sum("skipped") + sum("filtered")} dot="bg-amber-400" />
-          {d.data && !d.data.live && <span className="rounded-[10px] bg-amber-100 px-3 py-1.5 text-[12px] font-medium text-amber-800" title="Add GOOGLE_PLACES_API_KEY to discover real businesses">Sample data</span>}
-        </>} />
+        actions={d.data && !d.data.live && <span className="rounded-[10px] border border-amber-200 bg-amber-50 px-3 py-1.5 text-[12px] font-medium text-amber-800" title="Add GOOGLE_PLACES_API_KEY to discover real businesses">Sample data</span>} />
+
+      <StatRow>
+        <StatCard icon={<Radar />} label="Discovery jobs" value={jobs.length} tone="blue" sub={`${jobs.filter((j) => j.status === "running").length} running`} />
+        <StatCard icon={<Search />} label="Businesses found" value={sum("found")} tone="violet" sub="all jobs" />
+        <StatCard icon={<UserPlus />} label="Added to Vendors" value={sum("added")} tone="green" href="/leads" pct={sum("found") ? (sum("added") / sum("found")) * 100 : 0} />
+        <StatCard icon={<Ban />} label="Skipped or filtered" value={sum("skipped") + sum("filtered")} tone="amber" sub="duplicates, filters" />
+      </StatRow>
 
       {/* Slim search toolbar */}
-      <div className="page-in rounded-[10px] border border-line bg-white p-3 shadow-sm">
+      <div className={cx("page-in p-3", SURFACE)}>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex min-w-[260px] flex-[2] items-center gap-1 rounded-[10px] border border-line bg-slate-50/60 pl-3 focus-within:border-blue-300 focus-within:bg-white">
             <MapPin className="size-4 shrink-0 text-muted" />
@@ -135,7 +137,7 @@ export default function DiscoveryPage() {
       </div>
 
       {/* Jobs: fills the rest of the screen and scrolls inside */}
-      <div className="page-in flex min-h-[320px] flex-1 flex-col overflow-hidden rounded-[10px] border border-line bg-white shadow-sm">
+      <div className={cx("page-in flex min-h-[320px] flex-1 flex-col overflow-hidden", SURFACE)}>
         <div className="grid grid-cols-[minmax(0,2.2fr)_110px_minmax(0,1.4fr)_150px_auto] items-center gap-4 border-b border-line bg-slate-50/70 px-5 py-2.5 text-[11.5px] font-medium uppercase tracking-wide text-muted max-md:hidden">
           <span>Job</span><span>Status</span><span>Progress</span><span>Results</span><span className="w-[150px] text-right">Actions</span>
         </div>
@@ -157,10 +159,13 @@ export default function DiscoveryPage() {
             ].filter(Boolean).join(" · ");
             return (
               <div key={j.id} className="grid items-center gap-x-4 gap-y-2 border-b border-line/70 px-5 py-3 transition hover:bg-slate-50/60 md:grid-cols-[minmax(0,2.2fr)_110px_minmax(0,1.4fr)_150px_auto]">
-                <div className="min-w-0">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className={cx("grid size-9 shrink-0 place-items-center rounded-[10px] bg-gradient-to-br text-white shadow-md", j.status === "running" ? "from-sky-400 to-blue-600 shadow-blue-500/30" : j.status === "failed" ? "from-rose-400 to-orange-400 shadow-rose-500/30" : j.status === "completed" ? "from-emerald-400 to-teal-500 shadow-emerald-500/30" : "from-slate-300 to-slate-400 shadow-slate-400/30")}><MapPin className="size-4" /></span>
+                  <div className="min-w-0">
                   <p className="truncate text-[13.5px] font-medium">{j.name}</p>
                   <p className="truncate text-[12px] text-muted" title={j.categories.join(", ")}>{j.location} · {j.categories.join(", ")}{j.keywords ? ` · “${j.keywords}”` : ""}{extra ? ` · ${extra}` : ""}</p>
                   {j.error && <p className="truncate text-[11.5px] text-red-600">{j.error}</p>}
+                  </div>
                 </div>
                 <div><Badge tone={TONE[j.status] || "gray"}>{j.status === "running" && <span className="size-1.5 animate-pulse rounded-full bg-current" />}{j.status}</Badge></div>
                 <div className="min-w-0">
@@ -168,8 +173,8 @@ export default function DiscoveryPage() {
                   <p className="mt-1 truncate text-[11.5px] text-muted">{pct}%{j.status === "running" && total > 0 ? ` · searching ${j.categories[Math.min(j.cursor.cat, total - 1)]}` : ""} · {j.finished_at ? `finished ${timeAgo(j.finished_at)}` : j.started_at ? `started ${timeAgo(j.started_at)}` : `created ${timeAgo(j.created_at)}`}</p>
                 </div>
                 <div className="flex gap-3 text-[12px] text-muted">
-                  <span><b className="font-semibold text-ink">{j.found}</b> found</span>
-                  <span><b className="font-semibold text-emerald-600">{j.added}</b> added</span>
+                  <span><b className="text-grad bg-gradient-to-r from-violet-600 to-fuchsia-400 text-[15px] font-semibold">{j.found}</b> found</span>
+                  <span><b className="text-grad bg-gradient-to-r from-emerald-500 to-teal-400 text-[15px] font-semibold">{j.added}</b> added</span>
                 </div>
                 <div className="flex w-full justify-end gap-1.5 md:w-[150px]">
                   {["draft", "paused", "failed"].includes(j.status) && <Button size="sm" variant="dark" loading={busy === j.id + (j.status === "draft" ? "start" : "resume")} icon={<Play className="size-3.5" />} onClick={() => void act(j.id, j.status === "draft" ? "start" : "resume")}>{j.status === "draft" ? "Start" : "Resume"}</Button>}

@@ -7,7 +7,8 @@ import {
 } from "lucide-react";
 import { api, timeAgo, useApi } from "@/lib/client";
 import { RobotHead } from "robot-heads";
-import { Badge, Button, Chip, Input, Modal, PageHeader, Popover, Select, Textarea, cx, useToast } from "@/components/ui";
+import { Badge, Button, Input, Modal, PageHeader, Popover, SURFACE, Select, Textarea, cx, useToast } from "@/components/ui";
+import { GRADIENTS, StatCard, StatRow, type Tone } from "@/components/kpi";
 
 type Draft = { id: string; subject: string; body: string; channel: "email" | "manual"; needs_human: number } | null;
 type LeadRow = {
@@ -44,6 +45,10 @@ const STATUS_TONE: Record<string, "gray" | "blue" | "violet" | "amber" | "green"
 };
 const SUGGESTIONS = ["Restaurants", "Jewellery shops", "Beauty salons", "Gyms", "Boutiques", "Hotels", "Bakeries", "Dental clinics"];
 
+/** Each vendor gets a steady avatar colour from its name. */
+const AVATARS = ["from-sky-400 to-blue-600", "from-violet-400 to-fuchsia-500", "from-emerald-400 to-teal-500", "from-rose-400 to-orange-400", "from-amber-400 to-orange-500"];
+const avatar = (name: string) => AVATARS[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % AVATARS.length];
+const scoreTone = (n: number): Tone => (n >= 70 ? "green" : n >= 40 ? "amber" : "rose");
 const initials = (s: string) => s.replace(/\(.*?\)/g, "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
 /** True on screens wide enough for the side-by-side list and details. */
 function useWide() {
@@ -152,10 +157,6 @@ function Leads() {
     <div className="flex flex-col gap-3 lg:h-[calc(100vh-32px)]">
       <PageHeader title="Vendors" subtitle="Review, research and message businesses. Nothing is sent until you approve." icon={<Target className="size-5" />}
         actions={<>
-          <Chip label="Needs you" value={counts.attention ?? 0} dot="bg-rose-400" />
-          <Chip label="Drafted" value={counts.drafted ?? 0} dot="bg-violet-400" />
-          <Chip label="Replied" value={(counts.replied ?? 0) + (counts.interested ?? 0)} dot="bg-amber-400" />
-          <Chip label="Details in" value={counts.onboarded ?? 0} dot="bg-emerald-400" />
           {cfg && (
             <Popover width={380} trigger={() => (
               <button className={cx("flex h-9 items-center gap-1.5 rounded-[10px] border px-3 text-[12.5px] font-medium", setupIssues ? "border-amber-200 bg-amber-50 text-amber-800" : "border-emerald-200 bg-emerald-50 text-emerald-800")}>
@@ -188,8 +189,20 @@ function Leads() {
           </Popover>
         </>} />
 
+      <StatRow>
+        {([
+          ["attention", "Needs you", counts.attention ?? 0, "rose", <AlertTriangle key="i" />, "waiting on you"],
+          ["drafted", "Ready to approve", counts.drafted ?? 0, "violet", <Sparkles key="i" />, "AI drafts"],
+          ["replied", "Replied", (counts.replied ?? 0) + (counts.interested ?? 0), "amber", <MessageCircle key="i" />, `${counts.interested ?? 0} interested`],
+          ["onboarded", "Details received", counts.onboarded ?? 0, "green", <UserCheck key="i" />, `of ${counts.all ?? 0}`],
+        ] as [string, string, number, Tone, React.ReactNode, string][]).map(([id, label, value, tone, icon, sub]) => (
+          <StatCard key={id} icon={icon} label={label} value={value} tone={tone} sub={sub} active={tab === id}
+            onClick={() => { setTab(tab === id ? "" : id); setSel(new Set()); setOpen(null); }} />
+        ))}
+      </StatRow>
+
       {/* Toolbar: status tabs + search in one row */}
-      <div className="page-in flex flex-wrap items-center gap-2 rounded-[10px] border border-line bg-white p-1.5 shadow-sm">
+      <div className={cx("page-in flex flex-wrap items-center gap-2 p-1.5", SURFACE)}>
         <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
           {TABS.map((t) => (
             <button key={t.id} onClick={() => { setTab(t.id); setSel(new Set()); setOpen(null); }} className={cx("flex shrink-0 items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[12.5px] transition", tab === t.id ? "bg-[#0f1b2d] text-white" : "text-ink/65 hover:bg-slate-100 hover:text-ink", t.id === "attention" && (counts.attention || 0) > 0 && tab !== t.id && "text-rose-600")}>
@@ -207,7 +220,7 @@ function Leads() {
 
       {/* List | details */}
       <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(340px,0.8fr)_minmax(0,1.3fr)]">
-        <div className="page-in flex min-h-[360px] flex-col overflow-hidden rounded-[10px] border border-line bg-white shadow-sm">
+        <div className={cx("page-in flex min-h-[360px] flex-col overflow-hidden", SURFACE)}>
           <div className="flex items-center gap-2 border-b border-line px-4 py-2 text-[12px] text-muted">
             <input type="checkbox" className="size-4 accent-[#2563eb]" checked={leads.length > 0 && chosen.length === leads.length} onChange={(e) => setSel(e.target.checked ? new Set(leads.map((l) => l.id)) : new Set())} aria-label="Select all" />
             {chosen.length === 0 ? <span>{leads.length} vendors</span> : (
@@ -229,7 +242,7 @@ function Leads() {
                 <div key={l.id} className={cx("flex items-center gap-3 border-b border-line/60 py-2.5 pl-4 pr-3 transition", on ? "bg-blue-50/70 shadow-[inset_3px_0_0_#2563eb]" : "hover:bg-slate-50")}>
                   <input type="checkbox" className="size-4 shrink-0 accent-[#2563eb]" checked={sel.has(l.id)} onChange={() => toggle(l.id)} aria-label={`Select ${l.name}`} />
                   <button onClick={() => setOpen(l.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-                    <span className={cx("grid size-9 shrink-0 place-items-center rounded-[10px] text-[11.5px] font-semibold", on ? "bg-gradient-to-br from-sky-400 to-blue-600 text-white" : "bg-slate-100 text-ink/70")}>{initials(l.name)}</span>
+                    <span className={cx("grid size-9 shrink-0 place-items-center rounded-[10px] bg-gradient-to-br text-[11.5px] font-semibold text-white shadow-sm", avatar(l.name), !on && "opacity-80")}>{initials(l.name)}</span>
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1.5">
                         <span className="truncate text-[13.5px] font-medium">{l.name}</span>
@@ -239,7 +252,7 @@ function Leads() {
                       <span className="block truncate text-[11.5px] text-muted">{l.category} · {l.area}{l.email ? "" : " · no email"}</span>
                     </span>
                     <Badge tone={STATUS_TONE[l.status] || "gray"} className="shrink-0">{l.status === "onboarded" ? "details in" : l.status.replace(/_/g, " ")}</Badge>
-                    <span className="w-8 shrink-0 text-right text-[12.5px] font-semibold tabular-nums" style={{ color: l.score >= 70 ? "#059669" : l.score >= 40 ? "#d97706" : "#94a3b8" }}>{l.score}</span>
+                    <span className={cx("text-grad w-8 shrink-0 bg-gradient-to-r text-right text-[14px] font-semibold tabular-nums", GRADIENTS[scoreTone(l.score)].text)}>{l.score}</span>
                   </button>
                 </div>
               );
@@ -247,7 +260,7 @@ function Leads() {
           </div>
         </div>
 
-        <div className="page-in hidden min-h-0 overflow-y-auto rounded-[10px] border border-line bg-white p-5 shadow-sm lg:block">
+        <div className={cx("page-in hidden min-h-0 overflow-y-auto p-4 lg:block", SURFACE)}>
           {current ? <LeadDrawer key={current} inline id={current} onClose={() => setOpen(null)} onChanged={() => void d.reload()} emailOn={Boolean(cfg?.email)} /> : (
             <div className="grid h-full place-items-center text-center">
               <div><RobotHead state="sleeping" size={90} /><p className="mt-3 font-medium">Pick a vendor</p><p className="text-[13px] text-muted">Their details, research and messages show here.</p></div>
@@ -308,21 +321,32 @@ function LeadDrawer({ id, onClose, onChanged, emailOn, inline }: { id: string; o
   );
   const body = !l || !d.data ? <div className="py-16 text-center text-muted">Loading…</div> : (
     <div className="space-y-4">
-      <div className="flex items-start gap-3">
-        <span className="grid size-11 shrink-0 place-items-center rounded-[10px] bg-gradient-to-br from-sky-400 to-blue-600 text-[13px] font-semibold text-white">{initials(l.name)}</span>
-        <div className="min-w-0 flex-1">
-          {inline && <h2 className="truncate text-[18px] font-semibold leading-tight">{l.name}</h2>}
-          <p className="flex flex-wrap items-center gap-x-2 text-[12.5px] text-muted">
-            {l.category} · {l.area}
-            {l.rating != null && <span className="flex items-center gap-0.5"><Star className="size-3 fill-amber-400 text-amber-400" />{l.rating} ({l.reviews})</span>}
-            <span>· fit {l.score}</span>
-          </p>
+      <div className="relative overflow-hidden rounded-[10px] border border-line/80 bg-gradient-to-br from-sky-50/90 to-white p-4">
+        <span className="pointer-events-none absolute -right-10 -top-14 size-44 rounded-full bg-sky-300/40 blur-3xl" />
+        <div className="relative flex items-start gap-3">
+          <span className={cx("grid size-11 shrink-0 place-items-center rounded-[10px] bg-gradient-to-br text-[13px] font-semibold text-white shadow-md", avatar(l.name))}>{initials(l.name)}</span>
+          <div className="min-w-0 flex-1">
+            {inline && <h2 className="truncate text-[18px] font-semibold leading-tight">{l.name}</h2>}
+            <p className="truncate text-[12.5px] text-muted">{l.category} · {l.area}</p>
+          </div>
+          <div className="w-40 shrink-0">{statusSelect}</div>
         </div>
-        <div className="w-40 shrink-0">{statusSelect}</div>
+        <div className="relative mt-3 grid grid-cols-3 gap-2">
+          {([
+            ["Fit score", l.score, scoreTone(l.score), "/100"],
+            ["Google rating", l.rating ?? "–", "amber", l.rating != null ? `${l.reviews} reviews` : "no rating"],
+            ["Opportunity", d.data.research?.report?.score ?? "–", "violet", d.data.research?.report ? "/100" : "not researched"],
+          ] as [string, React.ReactNode, Tone, string][]).map(([k, v, t, sub]) => (
+            <div key={k} className="rounded-[10px] bg-white/85 px-3 py-2 ring-1 ring-line/70">
+              <p className="text-[11px] text-muted">{k}</p>
+              <p className="flex items-baseline gap-1"><span className={cx("text-grad bg-gradient-to-r text-[20px] font-light leading-tight tabular-nums", GRADIENTS[t].text)}>{v}</span>{k === "Google rating" && l.rating != null && <Star className="size-3 fill-amber-400 text-amber-400" />}<span className="truncate text-[10.5px] text-muted">{sub}</span></p>
+            </div>
+          ))}
+        </div>
       </div>
       {l.demo ? <p className="rounded-[10px] bg-amber-50 px-3 py-2 text-[12px] text-amber-900">Sample business for testing. Nothing is really sent.</p> : null}
 
-      <div className="grid gap-x-4 gap-y-2 rounded-[10px] bg-slate-50 p-3.5 text-[13px] sm:grid-cols-2">
+      <div className="grid gap-x-4 gap-y-2 rounded-[10px] border border-line/70 bg-slate-50/70 p-3.5 text-[13px] sm:grid-cols-2">
         <p className="flex min-w-0 gap-2"><MapPin className="mt-0.5 size-4 shrink-0 text-muted" /><span className="truncate" title={l.address || l.area}>{l.address || l.area}</span></p>
         <p className="flex gap-2"><Phone className="mt-0.5 size-4 shrink-0 text-muted" />{l.phone ? <a href={`tel:${l.phone}`} className="hover:underline">{l.phone}</a> : <span className="text-muted">No phone</span>}</p>
         <div className="flex min-w-0 gap-2"><Mail className="mt-2 size-4 shrink-0 text-muted" /><EmailEdit initial={l.email} onSave={(email) => void run("email", () => api(`/api/leads/${id}`, { method: "PATCH", body: { email } }), "Email saved")} /></div>
@@ -338,7 +362,7 @@ function LeadDrawer({ id, onClose, onChanged, emailOn, inline }: { id: string; o
             <ResearchPanel research={d.data.research} busy={busy === "research"} onRun={() => void run("research", () => api("/api/research", { body: { ids: [id] } }), "Research started")} />
             {/* Draft awaiting approval */}
             {draft && (
-              <div className={cx("rounded-[10px] border p-4", draft.needs_human ? "border-amber-300 bg-amber-50/60 dark:bg-amber-950/30" : "border-line")}>
+              <div className={cx("rounded-[10px] border p-4", draft.needs_human ? "border-amber-200 bg-gradient-to-br from-amber-50/90 to-white" : "border-line/80 bg-gradient-to-br from-violet-50/80 to-white")}>
                 <p className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted">
                   {draft.needs_human ? <><AlertTriangle className="size-3.5 text-amber-600" />AI needs your help: {draft.error}</> : <>Draft · {draft.channel === "email" ? "email" : "send by phone/WhatsApp"}</>}
                 </p>
@@ -437,10 +461,10 @@ function ResearchPanel({ research, busy, onRun }: { research: Research; busy: bo
     );
   }
   return (
-    <div className="space-y-4 rounded-[10px] border border-line p-4">
+    <div className="space-y-4 rounded-[10px] border border-line/80 bg-gradient-to-br from-emerald-50/60 via-white to-white p-4">
       {head}
       <div className="flex flex-wrap items-center gap-3">
-        <div className="w-28"><div className="h-1.5 overflow-hidden rounded-[10px] bg-panel-2"><div className="h-full rounded-[10px] bg-brand" style={{ width: `${r.score}%` }} /></div><p className="mt-1 text-xs text-muted">Opportunity {r.score}/100</p></div>
+        <div className="w-32"><div className="h-1.5 overflow-hidden rounded-[10px] bg-white ring-1 ring-line/70"><div className="h-full rounded-[10px] bg-gradient-to-r from-violet-500 to-fuchsia-300" style={{ width: `${r.score}%` }} /></div><p className="mt-1 text-xs text-muted">Opportunity {r.score}/100</p></div>
         <Badge tone={r.confidence === "high" ? "green" : r.confidence === "medium" ? "blue" : "amber"}>{r.confidence} confidence</Badge>
         <span className="text-xs text-muted">{r.confidence_reason}</span>
       </div>

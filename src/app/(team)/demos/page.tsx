@@ -1,8 +1,11 @@
 "use client";
 import { useRef, useState } from "react";
-import { Clapperboard, Trash2, Upload } from "lucide-react";
+import { Clapperboard, HardDrive, Image as ImageIcon, Store, Trash2, Upload, Video } from "lucide-react";
 import { api, useApi } from "@/lib/client";
-import { Button, Chip, Field, Input, PageHeader, Popover, Select, cx, useToast } from "@/components/ui";
+import { Button, Field, Input, PageHeader, Popover, SURFACE, Select, cx, useToast } from "@/components/ui";
+import { GRADIENTS, StatCard, StatRow, type Tone } from "@/components/kpi";
+
+const INDUSTRY_TONE: Record<string, Tone> = { jewellery: "amber", restaurant: "rose", fashion: "violet", real_estate: "blue", gym: "green", salon: "rose", general: "blue" };
 
 type Media = { id: string; title: string; industry: string; kind: "video" | "image"; url: string; size: number; created_at: string };
 type Data = { media: Media[]; industries: { id: string; label: string }[] };
@@ -57,9 +60,6 @@ export default function DemosPage() {
     <div className="flex flex-col gap-4 lg:h-[calc(100vh-32px)]">
       <PageHeader title="Demo videos" subtitle="Your best work. Each vendor's sample page shows up to 3, matched to their type of business." icon={<Clapperboard className="size-5" />}
         actions={<>
-          <Chip label="Videos" value={media.filter((m) => m.kind === "video").length} dot="bg-sky-400" />
-          <Chip label="Images" value={media.filter((m) => m.kind === "image").length} dot="bg-violet-400" />
-          <Chip label="Storage" value={`${mb} MB`} dot="bg-amber-400" />
           <Popover width={360} open={adding} onOpenChange={setAdding} trigger={() => <Button variant="dark" icon={<Upload className="size-4" />}>Upload</Button>}>
             <form onSubmit={(e) => void upload(e)} className="space-y-3">
               <p className="text-[13px] font-medium">Add a demo</p>
@@ -80,7 +80,15 @@ export default function DemosPage() {
           </Popover>
         </>} />
 
-      <div className="page-in no-scrollbar flex items-center gap-1 overflow-x-auto rounded-[10px] border border-line bg-white p-1.5 shadow-sm">
+      <StatRow>
+        <StatCard icon={<Video />} label="Videos" value={media.filter((m) => m.kind === "video").length} tone="blue" sub="ready to show" />
+        <StatCard icon={<ImageIcon />} label="Images" value={media.filter((m) => m.kind === "image").length} tone="violet" sub="posters, photos" />
+        <StatCard icon={<Store />} label="Business types covered" value={`${used.filter((u) => u !== "general").length}/${Math.max(0, (d.data?.industries.length ?? 1) - 1)}`} tone="green"
+          pct={d.data ? (used.filter((u) => u !== "general").length / Math.max(1, d.data.industries.length - 1)) * 100 : 0} />
+        <StatCard icon={<HardDrive />} label="Storage" value={`${mb} MB`} tone="amber" sub={`${media.length} files`} />
+      </StatRow>
+
+      <div className={cx("page-in no-scrollbar flex items-center gap-1 overflow-x-auto p-1.5", SURFACE)}>
         {["all", ...used].map((i) => (
           <button key={i} onClick={() => setShow(i)} className={cx("shrink-0 rounded-[10px] px-3.5 py-1.5 text-[12.5px] transition", show === i ? "bg-[#0f1b2d] text-white" : "text-ink/65 hover:bg-slate-100")}>
             {i === "all" ? "All" : i === "general" ? "Any business" : label(i)}<span className="ml-1.5 text-[11px] opacity-60">{i === "all" ? media.length : media.filter((m) => m.industry === i).length}</span>
@@ -88,7 +96,7 @@ export default function DemosPage() {
         ))}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-2 pt-1">
         {d.data && media.length === 0 && (
           <div className="grid h-full min-h-[300px] place-items-center rounded-[10px] border-2 border-dashed border-line bg-white/70 text-center">
             <div><Clapperboard className="mx-auto size-8 text-muted/50" /><p className="mt-2 font-medium">No demo videos yet</p><p className="max-w-sm text-[13px] text-muted">Upload 3–6 of your best promo videos. Use work you made and have the right to show.</p>
@@ -97,7 +105,7 @@ export default function DemosPage() {
         )}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
           {shown.map((m) => (
-            <div key={m.id} className="group page-in overflow-hidden rounded-[10px] border border-line bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg">
+            <div key={m.id} className={cx("group page-in overflow-hidden transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_20px_40px_-24px_rgba(30,64,175,0.55)]", SURFACE)}>
               <div className="relative">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 {m.kind === "video" ? <video src={`${m.url}#t=0.3`} controls preload="metadata" className="aspect-[4/5] w-full bg-black object-cover" /> : <img src={m.url} alt={m.title} className="aspect-[4/5] w-full object-cover" />}
@@ -106,7 +114,7 @@ export default function DemosPage() {
               </div>
               <div className="px-3 py-2.5">
                 <p className="truncate text-[13px] font-medium">{m.title}</p>
-                <p className="truncate text-[11.5px] text-muted">{m.industry === "general" ? "Any business" : label(m.industry)} · {(m.size / 1048576).toFixed(1)} MB</p>
+                <p className="mt-0.5 flex items-center gap-1.5 truncate text-[11.5px] text-muted"><span className={cx("size-2 shrink-0 rounded-full bg-gradient-to-r", GRADIENTS[INDUSTRY_TONE[m.industry] || "blue"].bar)} />{m.industry === "general" ? "Any business" : label(m.industry)} · {(m.size / 1048576).toFixed(1)} MB</p>
               </div>
             </div>
           ))}

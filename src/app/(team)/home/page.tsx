@@ -4,7 +4,8 @@ import { useCallback, useState } from "react";
 import { AlertTriangle, Check, ChevronDown, ChevronRight, MessageCircle, Power, Radar, RotateCcw, Send, Sparkles, Square, Target, UserCheck } from "lucide-react";
 import { api, useApi } from "@/lib/client";
 import { AssistantChat, Orb, Typewriter, awakeStore, useVoice, type Card, type OrbState } from "@/components/assistant";
-import { Button, cx } from "@/components/ui";
+import { Button, SURFACE, cx } from "@/components/ui";
+import { GRADIENTS, type Tone } from "@/components/kpi";
 
 type Briefing = {
   assistant: string; hello: string; intro: string; overview: string; systemsLine: string; todo: string; speak: string;
@@ -18,7 +19,7 @@ type Briefing = {
 
 const BOOT = ["Initialising Vibly core", "Connecting to business discovery", "Loading research engine", "Checking outreach pipeline", "Reading today's activity", "All systems ready"];
 const STAT_ICONS = [Radar, Target, Send, MessageCircle, Sparkles, UserCheck];
-const STAT_TONES = ["from-sky-50 text-sky-700", "from-emerald-50 text-emerald-700", "from-violet-50 text-violet-700", "from-amber-50 text-amber-700", "from-rose-50 text-rose-700", "from-teal-50 text-teal-700"];
+const STAT_TONES: Tone[] = ["blue", "green", "violet", "amber", "rose", "green"];
 const STEPS: [string, string, string][] = [
   ["Discover", "I search local businesses by area and category. Nothing is sent: they land in Vendors for you to review.", "/discovery"],
   ["Research", "I read each business's public listing and website and write an opportunity report, marking verified vs assumed.", "/leads"],
@@ -69,8 +70,8 @@ export default function HomePage() {
   return (
     <div className="grid gap-4 lg:h-[calc(100vh-32px)] lg:grid-cols-[minmax(0,1fr)_360px]">
       {/* Console */}
-      <section className="page-in relative flex min-h-[560px] flex-col overflow-hidden rounded-[10px] border border-line bg-white shadow-sm">
-        <div className="flex items-center gap-4 border-b border-line bg-gradient-to-r from-slate-50 to-white px-5 py-3">
+      <section className={cx("page-in relative flex min-h-[560px] flex-col overflow-hidden", SURFACE)}>
+        <div className="flex items-center gap-4 border-b border-line bg-gradient-to-r from-sky-50/80 via-white to-white px-5 py-3">
           <Orb state={face} size={64} />
           <div className="min-w-0 flex-1">
             <p className="flex items-center gap-2 text-[17px] font-semibold">Vibly<span className={cx("rounded-[10px] px-2 py-0.5 text-[10.5px] font-medium", awake ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-muted")}>{awake ? "online" : booting ? "starting" : "asleep"}</span></p>
@@ -103,17 +104,19 @@ export default function HomePage() {
 
       {/* Briefing panel */}
       <aside className="page-in flex min-h-0 flex-col gap-3 overflow-y-auto pr-0.5">
-        <div className="rounded-[10px] border border-line bg-white p-4 shadow-sm">
+        <div className={cx("p-4", SURFACE)}>
           <p className="text-[13px] font-semibold">Today</p>
           <p className="mt-1 text-[12.5px] leading-relaxed text-muted">{d ? `${d.overview} ${d.todo}` : "Loading…"}</p>
           <div className="mt-3 grid grid-cols-3 gap-2">
             {(d?.stats || []).map((s, i) => {
               const Icon = STAT_ICONS[i % STAT_ICONS.length]!;
+              const tone = STAT_TONES[i % STAT_TONES.length]!;
               return (
-                <div key={s.label} className={cx("rounded-[10px] bg-gradient-to-br to-white p-2.5 ring-1 ring-line/70", STAT_TONES[i % STAT_TONES.length])} title={s.sub}>
-                  <Icon className="size-3.5" />
-                  <p className="mt-1 text-[18px] font-semibold leading-none text-ink tabular-nums">{s.value}</p>
-                  <p className="mt-1 truncate text-[10.5px] text-muted">{s.label}</p>
+                <div key={s.label} className={cx("relative overflow-hidden rounded-[10px] border border-line/80 bg-gradient-to-br to-white p-2.5", GRADIENTS[tone].wash)} title={s.sub}>
+                  <span className={cx("pointer-events-none absolute -right-5 -top-6 size-14 rounded-full blur-xl", GRADIENTS[tone].blob)} />
+                  <span className={cx("relative grid size-6 place-items-center rounded-[8px] bg-gradient-to-br text-white shadow-sm", GRADIENTS[tone].icon)}><Icon className="size-3.5" /></span>
+                  <p className={cx("text-grad relative mt-1.5 bg-gradient-to-r text-[22px] font-light leading-none tabular-nums", GRADIENTS[tone].text)}>{s.value}</p>
+                  <p className="relative mt-1 truncate text-[10.5px] text-muted">{s.label}</p>
                 </div>
               );
             })}
@@ -121,7 +124,7 @@ export default function HomePage() {
         </div>
 
         {d && d.priorities.length > 0 && (
-          <div className="rounded-[10px] border border-line bg-white p-4 shadow-sm">
+          <div className={cx("p-4", SURFACE)}>
             <p className="mb-2 text-[13px] font-semibold">Needs your attention</p>
             <div className="space-y-1">
               {d.priorities.map((p, i) => (
@@ -135,7 +138,7 @@ export default function HomePage() {
           </div>
         )}
 
-        <div className="rounded-[10px] border border-line bg-white p-4 shadow-sm">
+        <div className={cx("p-4", SURFACE)}>
           <p className="mb-2 text-[13px] font-semibold">Systems</p>
           <ul className="space-y-1.5">
             {(d?.systems || []).map((s) => (
@@ -147,7 +150,7 @@ export default function HomePage() {
           </ul>
         </div>
 
-        <div className="rounded-[10px] border border-line bg-white p-2 shadow-sm">
+        <div className={cx("p-2", SURFACE)}>
           <p className="px-2 pb-1 pt-2 text-[13px] font-semibold">How I work</p>
           {STEPS.map(([title, text, href], i) => (
             <div key={title}>

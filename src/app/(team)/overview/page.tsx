@@ -5,7 +5,7 @@ import { CalendarCheck2, FileSearch, Gauge, MailX, MessageSquareReply, Sparkles,
 import { RobotHead } from "robot-heads";
 import { useApi } from "@/lib/client";
 import { AssistantChat, type OrbState } from "@/components/assistant";
-import { Sheet, cx } from "@/components/ui";
+import { cx } from "@/components/ui";
 import { GRADIENTS, KpiCard, KpiShell, Mark, MiniStat, fmtPct } from "@/components/kpi";
 
 type Overview = {
@@ -44,7 +44,7 @@ export default function OverviewPage() {
   const total = (d?.pipeline || []).reduce((a, p) => a + p.value, 0);
 
   return (
-    <div className="-mx-4 -my-4 px-4 pt-4 lg:-mx-5 lg:px-6">
+    <div className="pb-2">
       <div className="mx-auto max-w-[1440px]">
         {/* Title row */}
         <div className="page-in flex flex-wrap items-end justify-between gap-4 pb-5 pt-3">
@@ -60,10 +60,10 @@ export default function OverviewPage() {
         </div>
 
         {/* Hero panel: pipeline legend | robot fan | top vendors, aligned on one row */}
-        <div className="glass page-in grid items-center gap-6 rounded-[10px] p-5 shadow-[0_24px_60px_-30px_rgba(30,64,175,0.45)] lg:grid-cols-[minmax(0,1fr)_420px_minmax(0,1fr)] lg:p-6">
-          <div className="min-w-0">
-            <p className="flex items-baseline justify-between text-[13px] font-medium text-[#0f1b2d]">Pipeline stages<span className="text-[11.5px] font-normal text-[#1e3a5f]/60">{total} vendors</span></p>
-            <div className="mt-3 space-y-2">
+        <div className="glass page-in grid items-stretch gap-6 rounded-[10px] p-5 shadow-[0_24px_60px_-30px_rgba(30,64,175,0.45)] lg:grid-cols-[minmax(0,1fr)_400px_minmax(0,1fr)] lg:p-6">
+          <div className="flex min-w-0 flex-col">
+            <p className="flex items-baseline justify-between px-2 text-[13px] font-medium text-[#0f1b2d]">Pipeline stages<span className="text-[11.5px] font-normal text-[#1e3a5f]/60">{total} vendors</span></p>
+            <div className="mt-3 flex flex-1 flex-col justify-between gap-1">
               {(d?.pipeline || []).map((p) => {
                 const deep = p.value > 0 && p.value >= (sorted[1] ?? 0);
                 return (
@@ -79,7 +79,7 @@ export default function OverviewPage() {
           </div>
 
           {/* Glass fan: equal bars, evenly spread, centred on the robot. Deeper blue = busier stage. */}
-          <div className="relative mx-auto h-[280px] w-[400px] max-w-full">
+          <div className="relative mx-auto h-[280px] w-[400px] max-w-full self-center">
             {(d?.pipeline || []).map((p, i) => {
               const deep = p.value > 0 && p.value >= (sorted[1] ?? 0);
               return (
@@ -94,9 +94,9 @@ export default function OverviewPage() {
             <div className="absolute bottom-0 left-1/2 z-10 -translate-x-1/2"><RobotHead state={face} size={140} aria-label={`Vibly, ${face}`} /></div>
           </div>
 
-          <div className="min-w-0">
-            <p className="flex items-baseline justify-between text-[13px] font-medium text-[#0f1b2d]">Top vendors<Link href="/leads" className="text-[11.5px] font-normal text-[#1e3a5f]/60 hover:text-[#0f1b2d]">View all</Link></p>
-            <div className="mt-3 space-y-1.5">
+          <div className="flex min-w-0 flex-col">
+            <p className="flex items-baseline justify-between px-2.5 text-[13px] font-medium text-[#0f1b2d]">Top vendors<Link href="/leads" className="text-[11.5px] font-normal text-[#1e3a5f]/60 hover:text-[#0f1b2d]">View all</Link></p>
+            <div className="mt-3 flex flex-1 flex-col justify-between gap-1">
               {top.length === 0 && <p className="text-[13px] text-[#1e3a5f]/60">No vendors yet.</p>}
               {top.map((v, i) => (
                 <Link key={v.id} href={`/leads?q=${encodeURIComponent(v.name)}`} className={cx("flex items-center gap-3 rounded-[10px] px-2.5 py-2 transition", i === 0 ? "bg-white shadow-[0_10px_24px_-14px_rgba(30,64,175,0.5)]" : "hover:bg-white/60")}>
@@ -112,10 +112,8 @@ export default function OverviewPage() {
             </div>
           </div>
         </div>
-      </div>
 
-      <div className="h-6" />
-      <Sheet className="-mx-4 lg:-mx-6">
+      <section className="sheet page-in mt-5 px-4 pb-5 pt-5 md:px-5">
         {!d ? <p className="py-20 text-center text-muted">Loading overview…</p> : (
           <div className="grid gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(320px,1.15fr)]">
             <div className="grid min-w-0 gap-5">
@@ -141,13 +139,13 @@ export default function OverviewPage() {
                       <MiniStat value={`${Math.round(d.kpis.sending.auto)}%`} label="Auto replies" tone="rose" kind="down" />
                     </div>
                   </div>
-                  <div className="mt-6 flex gap-1">
+                  <div className="mt-5 flex gap-1">
                     {Array.from({ length: Math.min(40, Math.max(10, d.kpis.sending.limit)) }).map((_, i, a) => (
                       <span key={i} className={cx("grow-up h-9 flex-1 rounded-[10px]", i < Math.round((d.kpis.sending.sentToday / Math.max(1, d.kpis.sending.limit)) * a.length) ? "bg-gradient-to-t from-violet-500 to-fuchsia-300" : "bg-violet-100/70")} style={{ ["--d" as string]: `${i * 12}ms` }} />
                     ))}
                   </div>
                   <p className="mt-2 flex justify-between text-[11.5px] text-muted"><span>{d.kpis.sending.sentToday} sent today</span><span>limit {d.kpis.sending.limit}</span></p>
-                  <div className="mt-5 grid grid-cols-3 gap-2">
+                  <div className="mt-auto grid grid-cols-3 gap-2 pt-5">
                     {[["Interested", d.kpis.conversion.interested, "green"], ["Details in", d.kpis.conversion.onboarded, "blue"], ["Drafts", d.kpis.conversion.drafts, "amber"]].map(([l, v, t]) => (
                       <div key={l as string} className="rounded-[10px] bg-white/80 px-3 py-2.5 ring-1 ring-line/70">
                         <p className={cx("text-grad bg-gradient-to-r text-[22px] font-light leading-none", GRADIENTS[t as "green"].text)}>{v as number}</p>
@@ -178,7 +176,8 @@ export default function OverviewPage() {
             </div>
           </div>
         )}
-      </Sheet>
+      </section>
+      </div>
     </div>
   );
 }
@@ -201,7 +200,7 @@ function Activity({ d }: { d: Overview }) {
           <MiniStat value={d.totals.lost} label="Lost" tone="rose" kind="down" />
         </div>
       </div>
-      <div className="mt-6 flex h-[110px] items-end justify-between gap-1 border-b border-dashed border-line pb-1">
+      <div className="mt-auto flex h-[110px] items-end justify-between gap-1 border-b border-dashed border-line pb-1 pt-6">
         {d.activity.map((a, i) => (
           <div key={a.day} className="flex h-full flex-1 items-end justify-center gap-[3px]" title={`${a.day}: ${a.out} sent, ${a.in} received`}>
             {[["out", a.out, "from-emerald-400 to-teal-200", "bg-emerald-400"], ["in", a.in, "from-sky-500 to-sky-200", "bg-sky-500"]].map(([k, v, g, dot]) => (

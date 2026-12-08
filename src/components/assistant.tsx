@@ -36,6 +36,8 @@ const ls = () => (typeof window === "undefined" ? null : window.localStorage);
 const ss = () => (typeof window === "undefined" ? null : window.sessionStorage);
 export const mutedStore = store<boolean>("vibly.muted", false, ls);
 export const awakeStore = store<boolean>("vibly.awake", false, ss);
+/** Whether the floating assistant panel is open (the sidebar's "Ask Vibly" opens it on desktop). */
+export const dockStore = store<boolean>("vibly.dock", false, ss);
 
 /* ---------------------------------- Voice --------------------------------- */
 
@@ -239,14 +241,15 @@ const PAGE_TOPIC: Record<string, string> = { "/discovery": "Explain discovery", 
 /** Floating assistant available on every page except Home. */
 export function AssistantDock() {
   const path = usePathname();
-  const [open, setOpen] = useState(false);
+  const open = dockStore.use();
+  const setOpen = (v: boolean | ((o: boolean) => boolean)) => dockStore.set(typeof v === "function" ? v(dockStore.get()) : v);
   const [orb, setOrb] = useState<OrbState>("idle");
   if (path.startsWith("/home") || path.startsWith("/overview")) return null;
   const explain = PAGE_TOPIC[Object.keys(PAGE_TOPIC).find((p) => path.startsWith(p)) || ""];
   return (
     <>
       {open && (
-        <div className="fixed bottom-24 right-5 z-50 flex h-[min(620px,calc(100vh-140px))] w-[min(420px,calc(100vw-40px))] flex-col rounded-[10px] border border-white/80 bg-white/95 p-4 text-ink shadow-2xl shadow-blue-900/25 backdrop-blur">
+        <div className="fixed bottom-24 right-5 z-50 flex h-[min(620px,calc(100vh-140px))] lg:bottom-5 w-[min(420px,calc(100vw-40px))] flex-col rounded-[10px] border border-white/80 bg-white/95 p-4 text-ink shadow-2xl shadow-blue-900/25 backdrop-blur">
           <div className="mb-3 flex items-center gap-3">
             <Orb state={orb} size={44} />
             <div className="flex-1">
@@ -260,7 +263,7 @@ export function AssistantDock() {
             suggestions={[explain, "Give me a status report", "What needs my attention?", "Research the top 5"].filter(Boolean) as string[]} />
         </div>
       )}
-      <button onClick={() => setOpen((o) => !o)} className="fixed bottom-5 right-5 z-50 grid size-16 place-items-center rounded-full bg-white shadow-xl shadow-brand/25 ring-1 ring-brand/20 transition hover:scale-105" aria-label="Open Vibly assistant">
+      <button onClick={() => setOpen((o) => !o)} className="fixed bottom-5 right-5 z-50 grid size-16 lg:hidden place-items-center rounded-full bg-white shadow-xl shadow-brand/25 ring-1 ring-brand/20 transition hover:scale-105" aria-label="Open Vibly assistant">
         <Orb state={open ? orb : "idle"} size={56} />
       </button>
     </>

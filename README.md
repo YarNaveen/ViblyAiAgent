@@ -51,3 +51,10 @@ The app keeps its data in a SQLite file, so it needs a host with a persistent di
 1. Render dashboard → **New → Blueprint** → choose this repo.
 2. Fill in `PUBLIC_BASE_URL` (the `onrender.com` address Render gives you) and any API keys you have. Missing keys run in demo mode.
 3. After the first deploy, open the Render shell and run `npm run seed:demos` to add the demo videos to the library.
+
+## Web preview (GitHub Pages)
+
+Every push to `main` publishes a browser-only preview to https://yarnaveen.github.io/ViblyAiAgent/ (`.github/workflows/pages.yml`). It shows the same UI with recorded sample data (`src/demo/fixtures.json`) answered in the browser, so actions like sending messages are switched off there.
+
+- Rebuild locally: `node scripts/build-pages.mjs` (output in `out-pages/`).
+- Refresh the sample data from a running local app: `DEMO_EMAIL=... DEMO_PASSWORD=... node scripts/record-demo.mjs`.

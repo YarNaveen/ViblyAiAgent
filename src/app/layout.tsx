@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter, Manrope, Outfit, Plus_Jakarta_Sans, Playfair_Display, Poppins, Bebas_Neue, Cormorant_Garamond, Montserrat } from "next/font/google";
 import "./globals.css";
+import { DemoBoot } from "@/demo/boot";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const outfit = Outfit({ subsets: ["latin"], variable: "--font-outfit", weight: ["300", "400", "500", "600", "700"] });
@@ -26,7 +27,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body>{children}</body>
+      <body><DemoBoot />{children}</body>
     </html>
   );
 }

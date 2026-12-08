@@ -1,7 +1,7 @@
 import Groq from "groq-sdk";
 import { MODEL_PRICES } from "../config";
 import { withBackoff } from "./retry";
-import { cleanSchema, emptyUsage, parseJsonText, type AiProvider, type ChatItem, type ProviderTurn, type StopReason, type StructuredRequest, type ToolCall, type TurnEvents, type TurnRequest, type Usage } from "./types";
+import { AiBusyError, cleanSchema, emptyUsage, parseJsonText, type AiProvider, type ChatItem, type ProviderTurn, type StopReason, type StructuredRequest, type ToolCall, type TurnEvents, type TurnRequest, type Usage } from "./types";
 
 /**
  * Groq (OpenAI-compatible chat API) via the official groq-sdk. Used as the automatic fallback
@@ -139,7 +139,21 @@ type ExecutedTool = { type?: string; arguments?: string; output?: string };
  * tier within its rate limits). Returns the text, the web pages the searches returned, and usage.
  */
 export async function groqWebSearch(prompt: string, opts: { system?: string; signal?: AbortSignal } = {}) {
-  const model = groqSearchModel();
+  // Each Groq model has its own free daily allowance: when the main search model's is used up,
+  // the smaller model searches instead.
+  const models = [...new Set([groqSearchModel(), groqFastModel()])];
+  for (let i = 0; ; i++) {
+    try {
+      return await groqWebSearchWith(models[i], prompt, opts);
+    } catch (e) {
+      const busy = e instanceof AiBusyError;
+      if (!busy || i >= models.length - 1 || opts.signal?.aborted) throw e;
+      console.warn("[groq] web search model busy, trying", models[i + 1]);
+    }
+  }
+}
+
+async function groqWebSearchWith(model: string, prompt: string, opts: { system?: string; signal?: AbortSignal }) {
   const res = await withBackoff("Groq", () => groqSdk().chat.completions.create({
     model,
     messages: [...(opts.system ? [{ role: "system", content: opts.system } as Msg] : []), { role: "user", content: prompt }],

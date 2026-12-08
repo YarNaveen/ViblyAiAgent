@@ -19,7 +19,7 @@ import { phoneKey, readPage, safeUrl } from "../web";
 export type FoundBusiness = {
   place_id: string; name: string; category: string; industry: string; address: string; area: string; phone: string;
   website: string; maps_url: string; rating: number | null; reviews: number | null; description: string; types: string[];
-  source: "google_places" | "osm" | "demo" | "gemini_search" | "claude_search" | "groq_search"; demo: boolean; email?: string;
+  source: "google_places" | "osm" | "demo" | "gemini_search" | "claude_search" | "groq_search" | "tomtom"; demo: boolean; email?: string;
   /** Where the information came from (Google Search via Gemini), and the search pages Google cited. */
   source_url?: string; evidence?: string[];
 };
@@ -31,7 +31,7 @@ export type FoundBusiness = {
 export type ContactConfidence = "verified_on_site" | "listing" | "search_only" | "none";
 export type Enrichment = { email: string; phone: string; socials: Record<string, string>; gaps: string[]; score: number; siteOk: boolean; confidence: ContactConfidence; verifiedAt: string | null };
 
-export type DiscoverySource = "google_places" | "osm" | "demo" | "gemini_search" | "claude_search" | "groq_search";
+export type DiscoverySource = "google_places" | "osm" | "demo" | "gemini_search" | "claude_search" | "groq_search" | "free";
 /** Is this a web search by an AI (its contacts are unverified until the business's own site shows them)? */
 export const aiSearchSource = (s: string) => s === "gemini_search" || s === "claude_search" || s === "groq_search";
 /**
@@ -47,13 +47,14 @@ export function discoverySource(): DiscoverySource {
   if (env.discoverySource === "gemini_search") return "gemini_search";
   if (env.discoverySource === "claude_search") return "claude_search";
   if (env.discoverySource === "groq_search") return "groq_search";
+  if (env.discoverySource === "free") return "free";
   if (ai.chosenProvider() === "anthropic" && ai.claudeConfigured()) return "claude_search";
-  return ai.groqConfigured() ? "groq_search" : "osm";
+  return ai.groqConfigured() || ai.tomtomConfigured() ? "free" : "osm";
 }
 /** The source a search started now would really use (Claude without budget hands over to the free search). */
 export async function activeDiscoverySource(): Promise<DiscoverySource> {
   const s = discoverySource();
-  if (s === "claude_search" && !env.discoverySource && !(await ai.claudeBudgetOk())) return ai.groqConfigured() ? "groq_search" : "osm";
+  if (s === "claude_search" && !env.discoverySource && !(await ai.claudeBudgetOk())) return ai.groqConfigured() || ai.tomtomConfigured() ? "free" : "osm";
   return s;
 }
 export const SOURCE_LABEL: Record<DiscoverySource, string> = {
@@ -63,7 +64,11 @@ export const SOURCE_LABEL: Record<DiscoverySource, string> = {
   gemini_search: "Google Search via Gemini (free tier)",
   claude_search: "Web search via Claude (paid, from the AI budget)",
   groq_search: "Web search via Groq (free)",
+  free: "Free: map listings + web search + OpenStreetMap",
 };
+/** A Google Maps search link for a business, so a person can check it on Google Maps (no API, no cost). */
+export const googleMapsLink = (b: Pick<FoundBusiness, "name" | "address" | "area">) =>
+  `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([b.name, b.address || b.area].filter(Boolean).join(", "))}`;
 
 /** One page (≤20) of results. Returns the token for the next page, if any. */
 export async function searchPage(textQuery: string, category: string, pageSize: number, pageToken?: string): Promise<{ items: FoundBusiness[]; next?: string }> {
@@ -78,25 +83,57 @@ export async function searchPage(textQuery: string, category: string, pageSize: 
     if (!auto || (await ai.claudeBudgetOk())) return { items: pageToken ? [] : await ai.claudeSearch(textQuery, category, pageSize) };
     return freeSearch(textQuery, category, pageSize, pageToken);
   }
+  if (src === "free") return freeSearch(textQuery, category, pageSize, pageToken);
   if (src === "groq_search") return auto ? freeSearch(textQuery, category, pageSize, pageToken) : { items: pageToken ? [] : await ai.groqSearch(textQuery, category, pageSize) };
   return googlePage(textQuery, category, pageSize, pageToken);
 }
 
 /**
- * Free discovery: Groq web search first; if Groq is not set, busy or out of its free daily limit,
- * OpenStreetMap. Pages after the first come from OpenStreetMap (web search returns one list).
+ * Free discovery, in stages so a job can list as many businesses as exist:
+ *   1. TomTom map listings (TOMTOM_API_KEY, free plan): name, address, phone, website
+ *   2. Groq web search (GROQ_API_KEY, free tier): contacts kept only if the search results show them
+ *   3. OpenStreetMap: every shop mapped in the area
+ * A stage that is not set up, busy or out of its free allowance is skipped. The job runner skips
+ * businesses already in the pipeline (same name in the same city), so the stages don't duplicate.
+ * Page tokens: "tt:<offset>", "web", "osm:<offset>" (a bare number is an older OpenStreetMap token).
  */
-async function freeSearch(textQuery: string, category: string, pageSize: number, pageToken?: string): Promise<{ items: FoundBusiness[]; next?: string }> {
-  if (pageToken) return osmPage(textQuery, category, pageSize, pageToken);
-  if (ai.groqConfigured()) {
+export async function freeSearch(textQuery: string, category: string, pageSize: number, pageToken?: string, foundBefore = Boolean(pageToken)): Promise<{ items: FoundBusiness[]; next?: string }> {
+  const stage = pageToken || (ai.tomtomConfigured() ? "tt:0" : "web");
+  const size = Math.min(20, Math.max(1, pageSize));
+  if (stage.startsWith("tt:")) {
+    const ofs = Number(stage.slice(3)) || 0;
     try {
-      const items = await ai.groqSearch(textQuery, category, pageSize);
-      if (items.length) return { items };
+      const place = textQuery.split(" in ").slice(1).join(" in ").trim() || textQuery;
+      const what = textQuery.split(" in ")[0].trim() || category;
+      const { bbox } = await geocode(place);
+      const r = await ai.tomtomPage(what, category, bbox, ofs, size);
+      if (r.items.length) return { items: r.items, next: r.more ? `tt:${ofs + size}` : "web" };
     } catch (e) {
-      console.warn("[discovery] free web search failed, using OpenStreetMap:", e instanceof Error ? e.message : e);
+      console.warn("[discovery] map listings unavailable, continuing:", e instanceof Error ? e.message : e);
     }
+    return freeSearch(textQuery, category, pageSize, "web", foundBefore);
   }
-  return osmPage(textQuery, category, pageSize);
+  if (stage === "web") {
+    if (ai.groqConfigured()) {
+      try {
+        const items = await ai.groqSearch(textQuery, category, size);
+        if (items.length) return { items, next: "osm:0" };
+      } catch (e) {
+        console.warn("[discovery] free web search unavailable, continuing:", e instanceof Error ? e.message : e);
+      }
+    }
+    return freeSearch(textQuery, category, pageSize, "osm:0", foundBefore);
+  }
+  const ofs = stage.startsWith("osm:") ? stage.slice(4) : stage;
+  try {
+    const p = await osmPage(textQuery, category, size, ofs === "0" ? undefined : ofs);
+    return { items: p.items, next: p.next ? `osm:${p.next}` : undefined };
+  } catch (e) {
+    // Earlier stages already found businesses: finish quietly instead of failing the job.
+    if (!foundBefore) throw e;
+    console.warn("[discovery] OpenStreetMap unavailable, finishing with what was found:", e instanceof Error ? e.message : e);
+    return { items: [] };
+  }
 }
 
 /* --------------------------------- Google --------------------------------- */
@@ -205,9 +242,15 @@ async function osmSearch(textQuery: string, category: string): Promise<FoundBusi
   const filters = osmFilters(category);
   if (!filters.length) return [];
   const { bbox } = await geocode(place);
-  const q = `[out:json][timeout:40];(${filters.map((f) => `nwr${f}(${bbox});`).join("")});out center tags 400;`;
-  const res = await politeFetch(env.overpassUrl, { method: "POST", body: new URLSearchParams({ data: q }), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
-  if (!res.ok) throw new Error(`OpenStreetMap search is busy (${res.status}). Try again in a minute.`);
+  const q = `[out:json][timeout:40];(${filters.map((f) => `nwr${f}(${bbox});`).join("")});out center tags 1000;`;
+  // The public Overpass servers are often busy: try the configured one, then free mirrors.
+  const servers = [...new Set([env.overpassUrl, "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"])];
+  let res: Response | null = null;
+  for (const url of servers) {
+    res = await politeFetch(url, { method: "POST", body: new URLSearchParams({ data: q }), headers: { "Content-Type": "application/x-www-form-urlencoded" } }).catch(() => null);
+    if (res?.ok) break;
+  }
+  if (!res?.ok) throw new Error(`OpenStreetMap search is busy (${res?.status ?? "no answer"}). Try again in a minute.`);
   const json = (await res.json()) as { elements?: OsmEl[] };
   const area = place.split(",")[0].trim();
   const items: FoundBusiness[] = [];

@@ -76,8 +76,8 @@ export const TOOLS: ToolDef[] = [
   define({
     name: "start_discovery", permission: "discover",
     description: `Start a discovery job that finds businesses of one category in one place and adds them to the pipeline as "new". It never contacts anyone. Typical categories: ${TARGET_CATEGORIES.join(", ")}.`,
-    schema: z.object({ category: z.string().min(2).max(60), city: z.string().min(2).max(80), state: z.string().max(80).default(""), country: z.string().max(80).default("India"), count: z.number().int().min(1).max(60).default(20) }),
-    jsonSchema: obj({ category: { type: "string" }, city: { type: "string" }, state: { type: "string", description: "Empty if unknown" }, country: { type: "string", description: "Default India" }, count: { type: "integer", description: "1 to 60, default 20" } }, ["category", "city"]),
+    schema: z.object({ category: z.string().min(2).max(60), city: z.string().min(2).max(80), state: z.string().max(80).default(""), country: z.string().max(80).default("India"), count: z.number().int().min(1).max(500).default(20) }),
+    jsonSchema: obj({ category: { type: "string" }, city: { type: "string" }, state: { type: "string", description: "Empty if unknown" }, country: { type: "string", description: "Default India" }, count: { type: "integer", description: "1 to 500, default 20; use 500 to list all" } }, ["category", "city"]),
     // OpenStreetMap and Gemini's free tier cost nothing; Google Places and Claude web search are billed, so they need a person's approval.
     policy: () => (discoverySource() === "google_places" || discoverySource() === "claude_search" ? "approval" : "internal"),
     summary: (i) => `Find up to ${i.count} ${i.category} in ${[i.city, i.state, i.country].filter(Boolean).join(", ")} (${discoverySource() === "claude_search" ? "Claude web search is billed, about $0.10-0.25 per search run, when the AI budget allows; otherwise free OpenStreetMap" : "Google Places requests are billed"})`,

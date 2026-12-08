@@ -113,7 +113,7 @@ export default function DiscoveryPage() {
               <Field label="Website"><Select value={f.website} onChange={set("website")}><option value="any">Any</option><option value="has">Has a website</option><option value="none">No website</option></Select></Field>
               <Field label="Social media"><Select value={f.social} onChange={set("social")}><option value="any">Any</option><option value="has">Has social links</option><option value="none">No social links</option></Select></Field>
               <Field label="Min rating"><Input type="number" step="0.1" min="0" max="5" value={f.minRating} onChange={set("minRating")} placeholder="Any" /></Field>
-              <Field label="Per category"><Select value={f.perCategory} onChange={set("perCategory")}>{["10", "20", "40", "60"].map((n) => <option key={n} value={n}>{n} results</option>)}</Select></Field>
+              <Field label="Per category"><Select value={f.perCategory} onChange={set("perCategory")}>{["10", "20", "40", "60", "100", "200", "500"].map((n) => <option key={n} value={n}>{n === "500" ? "All (up to 500)" : `${n} results`}</option>)}</Select></Field>
               <Field label="Min reviews"><Input type="number" min="0" value={f.minReviews} onChange={set("minReviews")} placeholder="Any" /></Field>
               <Field label="Max reviews"><Input type="number" min="0" value={f.maxReviews} onChange={set("maxReviews")} placeholder="Any" /></Field>
               <Field label="Job name (optional)" className="col-span-2"><Input value={f.name} onChange={set("name")} placeholder="Auto-named from categories and area" /></Field>

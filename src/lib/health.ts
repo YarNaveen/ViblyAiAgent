@@ -8,6 +8,7 @@ import { env } from "./config";
 import { emailConfigured, whatsappConfigured } from "./channels";
 import { aiBudgetUsd, aiSpentThisMonth, sendingEnabled } from "./flags";
 import { discoverySource, SOURCE_LABEL } from "./outreach/find";
+import { tomtomConfigured } from "./outreach/tomtom";
 
 /**
  * Honest health checks, one per provider. Each check makes a free metadata call (no tokens, no
@@ -138,6 +139,10 @@ async function checkDiscovery(now: string, gemini: Health, claude: Health | null
     if (claude.state === "warn" && env.discoverySource !== "claude_search") return { ...base, state: "warn", detail: `Claude web search is paused (${claude.detail.replace(/^.*paused because /, "")}); using ${groqProvider.configured() ? "free web search via Groq" : "OpenStreetMap (free)"} meanwhile` };
     if (claude.state !== "ok") return { ...base, state: claude.state === "warn" ? "warn" : "error", detail: `${SOURCE_LABEL[src]}: ${claude.detail}` };
     return { ...base, state: "ok", detail: `${SOURCE_LABEL[src]}, about $0.10-0.25 per search run; contacts are verified on each business's own website` };
+  }
+  if (src === "free") {
+    const parts = [tomtomConfigured() ? "TomTom map listings" : "", groqProvider.configured() ? "Groq web search" : "", "OpenStreetMap"].filter(Boolean);
+    return { ...base, state: "ok", detail: `Free, $0: ${parts.join(" + ")}. Each business links to Google Maps; contacts are verified on its own website.${tomtomConfigured() ? "" : " Add a free TOMTOM_API_KEY for more map listings with phone numbers."}` };
   }
   if (src === "groq_search") {
     if (groq.state !== "ok") return { ...base, state: "warn", detail: `${SOURCE_LABEL[src]}: ${groq.detail}; OpenStreetMap is used meanwhile` };

@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { all, audit, get, insert, now, parseJson, uid, update } from "./db";
-import { aiSearchSource, discoverySource, enrich, searchPage, type Enrichment, type FoundBusiness } from "./outreach/find";
+import { aiSearchSource, discoverySource, enrich, googleMapsLink, searchPage, type Enrichment, type FoundBusiness } from "./outreach/find";
 
 /**
  * AI Business Discovery Engine: saved search jobs (location + categories + filters) that run in
@@ -36,7 +36,7 @@ export async function createJob(userId: string, input: { name?: string; country:
   await insert("discovery_jobs", {
     id, created_by: userId, name: input.name || `${input.categories.slice(0, 2).join(", ")}${input.categories.length > 2 ? ` +${input.categories.length - 2}` : ""} · ${where}`,
     country: input.country, state: input.state, city: input.city, categories: input.categories, keywords: input.keywords,
-    filters: { ...DEFAULT_FILTERS, ...input.filters }, per_category: Math.max(1, Math.min(60, input.perCategory || 20)), status: "draft",
+    filters: { ...DEFAULT_FILTERS, ...input.filters }, per_category: Math.max(1, Math.min(500, input.perCategory || 20)), status: "draft",
     cursor: { cat: 0, taken: 0 }, created_at: t, updated_at: t,
   });
   await audit("admin", "discovery.create", userId, id);
@@ -108,6 +108,8 @@ async function runUnit(job: DiscoveryJob) {
     for (const b of page.items) {
       counts.found++;
       if (await get("SELECT id FROM leads WHERE place_id = ?", b.place_id)) { counts.skipped++; continue; }
+      // The same business found by another source (map listing, web search, OpenStreetMap).
+      if (await get("SELECT id FROM leads WHERE lower(name) = lower(?) AND city = ?", b.name, job.city)) { counts.skipped++; continue; }
       if (!passesBasic(b, f)) { counts.filtered++; continue; }
       const e: Enrichment = await enrich(b).catch((): Enrichment => ({ email: "", phone: b.phone, socials: {}, gaps: [], score: 30, siteOk: false, confidence: aiSearchSource(b.source) && b.phone ? "search_only" : b.phone ? "listing" : "none", verifiedAt: null }));
       const hasSocial = Boolean(e.socials.instagram || e.socials.facebook || e.socials.youtube);
@@ -137,7 +139,7 @@ async function insertDiscoveredLead(b: FoundBusiness, e: Enrichment, job: Discov
   await insert("leads", {
     id: uid("ld_"), created_by: job.created_by, job_id: job.id, search: `${category} · ${[job.city, job.state, job.country].filter(Boolean).join(", ")}`,
     place_id: b.place_id, name: b.name, category: b.category || category, industry: b.industry, address: b.address, area: b.area || job.city,
-    country: job.country, state: job.state, city: job.city, phone: e.phone || b.phone, email: e.email, website: b.website, maps_url: b.maps_url,
+    country: job.country, state: job.state, city: job.city, phone: e.phone || b.phone, email: e.email, website: b.website, maps_url: b.maps_url.includes("google.com/maps") ? b.maps_url : googleMapsLink(b),
     rating: b.rating, reviews: b.reviews, description: b.description, socials: e.socials, gaps: e.gaps, score: e.score,
     status: suppressed ? "unsubscribed" : "new", token: crypto.randomBytes(16).toString("base64url"), demo: b.demo,
     source: b.source, source_ref: b.source_url || b.maps_url || b.place_id, discovered_at: t, created_at: t, updated_at: t,

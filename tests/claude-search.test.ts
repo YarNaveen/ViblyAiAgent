@@ -81,3 +81,35 @@ describe("free web search safeguards", () => {
     expect(search.siteFromSource("Sri Rudra Jewellers", "https://www.timesofindia.com/news/1")).toBe("");
   });
 });
+
+describe("free discovery stages (map listings, web search, OpenStreetMap)", () => {
+  it("goes from map listings to web search to OpenStreetMap, skipping stages that fail", async () => {
+    const { ai } = await import("@/lib/outreach/find-deps");
+    const find = await import("@/lib/outreach/find");
+    const saved = { ...ai };
+    const realFetch = globalThis.fetch;
+    // Nominatim (place lookup) is the only network call left; answer it locally.
+    globalThis.fetch = (async () => new Response(JSON.stringify([{ boundingbox: ["17.9", "18.1", "79.5", "79.7"], display_name: "Hanamkonda" }]), { status: 200 })) as typeof fetch;
+    const biz = (name: string, source: "tomtom" | "groq_search") => ({ place_id: name, name, category: "salon", industry: "general", address: "", area: "", phone: "", website: "", maps_url: "", rating: null, reviews: null, description: "", types: [], source, demo: false });
+    try {
+      Object.assign(ai, { tomtomConfigured: () => true, groqConfigured: () => true });
+      Object.assign(ai, { tomtomPage: async () => ({ items: [biz("Map Salon", "tomtom")], more: false }), groqSearch: async () => [biz("Web Salon", "groq_search")] });
+      const p1 = await find.freeSearch("salons in Hanamkonda", "salon", 20);
+      expect(p1).toMatchObject({ items: [{ name: "Map Salon" }], next: "web" });
+      const p2 = await find.freeSearch("salons in Hanamkonda", "salon", 20, p1.next);
+      expect(p2).toMatchObject({ items: [{ name: "Web Salon" }], next: "osm:0" });
+      // Map listings failing (no allowance left) falls through to web search on the same page.
+      Object.assign(ai, { tomtomPage: async () => { throw new Error("allowance used"); } });
+      const p3 = await find.freeSearch("salons in Warangal", "salon", 20);
+      expect(p3).toMatchObject({ items: [{ name: "Web Salon" }], next: "osm:0" });
+    } finally {
+      Object.assign(ai, saved);
+      globalThis.fetch = realFetch;
+    }
+  });
+
+  it("links every business to Google Maps", async () => {
+    const { googleMapsLink } = await import("@/lib/outreach/find");
+    expect(googleMapsLink({ name: "Kokai Salon", address: "Hanamkonda, Telangana", area: "" })).toBe("https://www.google.com/maps/search/?api=1&query=Kokai%20Salon%2C%20Hanamkonda%2C%20Telangana");
+  });
+});

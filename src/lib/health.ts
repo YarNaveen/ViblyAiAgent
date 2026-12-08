@@ -122,7 +122,7 @@ async function groundingProbe() {
   return grounding;
 }
 
-async function checkDiscovery(now: string, gemini: Health, claude: Health | null): Promise<Health> {
+async function checkDiscovery(now: string, gemini: Health, claude: Health | null, groq: Health): Promise<Health> {
   const base = { key: "discovery", label: "Business discovery", checkedAt: now };
   const src = discoverySource();
   if (src === "demo") return { ...base, state: "warn", detail: "Sample businesses only (DISCOVERY_SOURCE=demo)" };
@@ -135,9 +135,13 @@ async function checkDiscovery(now: string, gemini: Health, claude: Health | null
   }
   if (src === "claude_search") {
     if (!claude) return { ...base, state: "error", detail: "Claude web search needs ANTHROPIC_API_KEY" };
-    if (claude.state === "warn" && env.discoverySource !== "claude_search") return { ...base, state: "warn", detail: `Claude web search is paused (${claude.detail.replace(/^.*paused because /, "")}); using OpenStreetMap (free) meanwhile` };
+    if (claude.state === "warn" && env.discoverySource !== "claude_search") return { ...base, state: "warn", detail: `Claude web search is paused (${claude.detail.replace(/^.*paused because /, "")}); using ${groqProvider.configured() ? "free web search via Groq" : "OpenStreetMap (free)"} meanwhile` };
     if (claude.state !== "ok") return { ...base, state: claude.state === "warn" ? "warn" : "error", detail: `${SOURCE_LABEL[src]}: ${claude.detail}` };
     return { ...base, state: "ok", detail: `${SOURCE_LABEL[src]}, about $0.10-0.25 per search run; contacts are verified on each business's own website` };
+  }
+  if (src === "groq_search") {
+    if (groq.state !== "ok") return { ...base, state: "warn", detail: `${SOURCE_LABEL[src]}: ${groq.detail}; OpenStreetMap is used meanwhile` };
+    return { ...base, state: "ok", detail: `${SOURCE_LABEL[src]}, $0; contacts are verified on each business's own website. If Groq's free daily limit runs out, OpenStreetMap is used.` };
   }
   if (src === "osm") return { ...base, state: "warn", detail: "OpenStreetMap (free); its public servers are often overloaded" };
   return { ...base, state: "ok", detail: SOURCE_LABEL[src] };
@@ -147,7 +151,7 @@ export async function healthChecks(force = false): Promise<Health[]> {
   if (!force && cache && Date.now() - cache.at < TTL) return cache.items;
   const now = new Date().toISOString();
   const [claude, gemini, groq, email] = await Promise.all([checkClaude(now), checkGemini(now), checkGroq(now), checkEmail(now)]);
-  const items = [...(claude ? [claude] : []), gemini, ...groq, await checkDiscovery(now, gemini, claude), email, checkWhatsApp(now)];
+  const items = [...(claude ? [claude] : []), gemini, ...groq, await checkDiscovery(now, gemini, claude, groq[0]), email, checkWhatsApp(now)];
   if (!emailConfigured() && email.state === "ok") email.state = "warn";
   cache = { at: Date.now(), items };
   return items;

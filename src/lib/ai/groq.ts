@@ -128,3 +128,35 @@ export async function groqTranscribe(audio: File, opts: { language?: string; sig
   }, { signal: opts.signal }), { signal: opts.signal, attempts: 2 });
   return { text: (res.text || "").trim(), model: groqWhisperModel() };
 }
+
+/** Model for free web search (Groq's built-in browser_search tool). */
+export const groqSearchModel = () => process.env.GROQ_SEARCH_MODEL?.trim() || "openai/gpt-oss-120b";
+
+type ExecutedTool = { type?: string; arguments?: string; output?: string };
+
+/**
+ * One answer researched with Groq's built-in web search (browser_search, free on the Groq free
+ * tier within its rate limits). Returns the text, the web pages the searches returned, and usage.
+ */
+export async function groqWebSearch(prompt: string, opts: { system?: string; signal?: AbortSignal } = {}) {
+  const model = groqSearchModel();
+  const res = await withBackoff("Groq", () => groqSdk().chat.completions.create({
+    model,
+    messages: [...(opts.system ? [{ role: "system", content: opts.system } as Msg] : []), { role: "user", content: prompt }],
+    tools: [{ type: "browser_search" }] as unknown as Groq.Chat.Completions.ChatCompletionTool[],
+    tool_choice: "required",
+    max_completion_tokens: 8192,
+    ...reasoning(model, "low"),
+  }, { signal: opts.signal }), { signal: opts.signal, attempts: 2 });
+  const msg = res.choices[0]?.message as (Groq.Chat.Completions.ChatCompletionMessage & { executed_tools?: ExecutedTool[] }) | undefined;
+  const executed = (msg?.executed_tools || []).filter((t) => t.type === "browser_search");
+  const sources = new Set<string>();
+  for (const t of executed) {
+    for (const u of String(t.output || "").match(/https?:\/\/[^\s"'<>【】\]\)]+/g) || []) {
+      if (!/(^https?:\/\/)?([a-z0-9-]+\.)*exa\.ai\//i.test(u)) sources.add(u.replace(/[.,;]+$/, ""));
+    }
+  }
+  // The raw search results, so callers can keep only contact details that really appear in them.
+  const raw = (msg?.executed_tools || []).map((t) => String(t.output || "")).join("\n");
+  return { text: msg?.content || "", sources: [...sources].map((uri) => ({ uri, title: "" })), raw, usage: usageOf(res.usage), searches: executed.length, model };
+}

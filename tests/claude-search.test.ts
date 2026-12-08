@@ -64,3 +64,20 @@ describe("Claude web search discovery", () => {
     await flags.setAiBudgetUsd(0);
   });
 });
+
+describe("free web search safeguards", () => {
+  const base = { place_id: "x", name: "Kokai Salon", category: "salon", industry: "general", address: "", area: "", phone: "+91 91107 12755", website: "https://kokaisalon.in/", maps_url: "", rating: null, reviews: null, description: "", types: [], source: "groq_search" as const, demo: false, email: "hello@kokaisalon.in", source_url: "", evidence: [] };
+
+  it("keeps only contact details that appear in the raw search results", () => {
+    const kept = search.groundedOnly(base, "Kokai Salon, Hanamkonda. Call 9110712755. kokaisalon.in hello@kokaisalon.in");
+    expect(kept).toMatchObject({ phone: "+91 91107 12755", website: "https://kokaisalon.in/", email: "hello@kokaisalon.in" });
+    const dropped = search.groundedOnly({ ...base, phone: "91234 56789" }, "Kokai Salon, Hanamkonda, a unisex salon.");
+    expect(dropped).toMatchObject({ phone: "", website: "", email: "" });
+  });
+
+  it("uses the cited page as the website only when its domain carries the business's name", () => {
+    expect(search.siteFromSource("M/s K Gangadhar Jewellers", "https://www.kgangadharjewellers.in/contact_us")).toBe("https://www.kgangadharjewellers.in");
+    expect(search.siteFromSource("Sri Rudra Jewellers", "https://magicpin.in/business/sri-rudra-jewellers")).toBe("");
+    expect(search.siteFromSource("Sri Rudra Jewellers", "https://www.timesofindia.com/news/1")).toBe("");
+  });
+});

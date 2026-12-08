@@ -64,7 +64,7 @@ export const GET = authed(async () => {
     top,
     systems: s.systems,
     sending: { sentToday: s.sentToday, limit: s.dailyLimit, on: s.sendingOn, queued: s.queued },
-    ai: { mode: s.ai.mode, reason: s.ai.reason, budget: s.ai.budget, spent: Math.round(s.ai.spent * 10000) / 10000 },
+    ai: { state: s.ai.state, message: s.ai.message, budget: s.ai.budgetUsd, spent: Math.round(s.ai.spentUsd * 10000) / 10000 },
     costs: await costSummary(),
   };
 });

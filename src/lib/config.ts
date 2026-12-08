@@ -64,10 +64,10 @@ export const PLANS = [
   { name: "Marketing Pro", priceInr: 3999, period: "per month", features: ["12 posters", "4 videos", "Stories, strategy and priority revisions"] },
 ];
 
-/** Claude list prices per million tokens (input, output), used for the cost ledger and budget. */
-export const MODEL_PRICES: Record<string, { input: number; output: number }> = {
-  "claude-opus-5-5": { input: 4, output: 20 },
-  "claude-sonnet-5-5": { input: 2, output: 10 },
-  "claude-haiku-5-5": { input: 0.1, output: 0.5 },
-  "claude-fable-5-2": { input: 8, output: 40 },
+/** List prices in USD per million tokens (input, output) and the cache-read multiplier of input. */
+export const MODEL_PRICES: Record<string, { input: number; output: number; cacheRead: number }> = {
+  "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.05 },
+  "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.05 },
+  "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheRead: 0.1 },
+  "claude-fable-5-2": { input: 8, output: 40, cacheRead: 0.025 },
 };

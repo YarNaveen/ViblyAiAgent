@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useCallback, useState } from "react";
 import { AlertTriangle, Check, ChevronDown, ChevronRight, MessageCircle, Power, Radar, RotateCcw, Send, Sparkles, Square, Target, UserCheck } from "lucide-react";
 import { api, useApi } from "@/lib/client";
-import { AssistantChat, Orb, Typewriter, awakeStore, useVoice, type Card, type OrbState } from "@/components/assistant";
+import { AssistantChat, Orb, Typewriter, aiLabel, awakeStore, useAiStatus, useVoice, type Card, type OrbState } from "@/components/assistant";
 import { Button, SURFACE, cx } from "@/components/ui";
 import { GRADIENTS, type Tone } from "@/components/kpi";
 
@@ -17,7 +17,8 @@ type Briefing = {
   suggestions: string[];
 };
 
-const BOOT = ["Initialising Vibly core", "Connecting to business discovery", "Loading research engine", "Checking outreach pipeline", "Reading today's activity", "All systems ready"];
+// Loading steps of this page (they really happen: the briefing and status requests). The AI line shows the real state.
+const BOOT = ["Starting Vibly", "Reading today's activity", "Checking the outreach pipeline", "Checking connected services"];
 const STAT_ICONS = [Radar, Target, Send, MessageCircle, Sparkles, UserCheck];
 const STAT_TONES: Tone[] = ["blue", "green", "violet", "amber", "rose", "green"];
 const STEPS: [string, string, string][] = [
@@ -40,6 +41,7 @@ export default function HomePage() {
   const [replay, setReplay] = useState(0);
   const [faq, setFaq] = useState<number | null>(null);
   const voice = useVoice();
+  const ai = useAiStatus();
   const face: OrbState = voice.state !== "idle" ? voice.state : booting ? "working" : !awake ? "sleeping" : orb;
 
   const wake = useCallback(() => {
@@ -74,8 +76,8 @@ export default function HomePage() {
         <div className="flex items-center gap-4 border-b border-line bg-gradient-to-r from-sky-50/80 via-white to-white px-5 py-3">
           <Orb state={face} size={64} />
           <div className="min-w-0 flex-1">
-            <p className="flex items-center gap-2 text-[17px] font-semibold">Vibly<span className={cx("rounded-[10px] px-2 py-0.5 text-[10.5px] font-medium", awake ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-muted")}>{awake ? "online" : booting ? "starting" : "asleep"}</span></p>
-            <p className="truncate text-[12.5px] text-muted">{awake && d ? <Typewriter key={`h${replay}`} text={d.hello} speed={35} /> : "Your AI outreach agent. Type or speak."}</p>
+            <p className="flex items-center gap-2 text-[17px] font-semibold">Vibly<span className={cx("rounded-[10px] px-2 py-0.5 text-[10.5px] font-medium", awake ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-muted")}>{awake ? "online" : booting ? "starting" : "asleep"}</span>{ai.data && <span title={ai.data.message} className={cx("rounded-[10px] px-2 py-0.5 text-[10.5px] font-medium", ai.data.state === "ready" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800")}>{aiLabel(ai.data)}</span>}</p>
+            <p className="truncate text-[12.5px] text-muted">{awake && d ? <Typewriter key={`h${replay}`} text={d.hello} speed={35} /> : ai.data?.state === "ready" ? "Your AI outreach agent. Type or speak." : "Outreach assistant. Type or speak."}</p>
           </div>
           {awake && <Button size="sm" variant="secondary" icon={<RotateCcw className="size-3.5" />} onClick={() => void briefAgain()}>Brief me</Button>}
           {voice.state === "speaking" && <Button size="sm" variant="ghost" icon={<Square className="size-3.5" />} onClick={voice.stop}>Stop</Button>}
@@ -95,6 +97,9 @@ export default function HomePage() {
                   {BOOT.slice(0, bootStep).map((l, i) => (
                     <p key={l} className={cx("flex items-center gap-2", i === BOOT.length - 1 ? "text-emerald-600" : "text-slate-500")}><span className="text-blue-500">▸</span>{l}<span className="ml-auto text-emerald-600">OK</span></p>
                   ))}
+                  {bootStep >= BOOT.length && ai.data && (
+                    <p className={cx("flex items-center gap-2", ai.data.state === "ready" ? "text-emerald-600" : "text-amber-700")}><span className="text-blue-500">▸</span>{ai.data.state === "ready" ? `AI: ${ai.data.providerLabel}` : "AI: not on (rule-based helper)"}<span className="ml-auto">{ai.data.state === "ready" ? "OK" : "OFF"}</span></p>
+                  )}
                 </div>
               ) : <Button variant="dark" size="lg" className="mt-6" disabled={!d} icon={<Power className="size-4" />} onClick={wake}>{d ? "Wake Vibly" : "Connecting…"}</Button>}
             </div>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { get, toPostgres } from "@/lib/db";
-import { setSendingEnabled, aiMode, setAiBudgetUsd } from "@/lib/flags";
+import { setSendingEnabled, setAiBudgetUsd } from "@/lib/flags";
+import { aiStatus, setTestProvider } from "@/lib/ai";
 import { can, permissionsFor } from "@/lib/rbac";
 import { hit } from "@/lib/rate-limit";
 import { fail, HttpError } from "@/lib/api";
@@ -14,16 +15,30 @@ const BASE = "http://localhost:3100";
 const lead = async (id: string) => (await get<Lead>("SELECT * FROM leads WHERE id = ?", id))!;
 const msg = async (id: string) => (await get<LeadMessage>("SELECT * FROM lead_messages WHERE id = ?", id))!;
 
-describe("zero-cost defaults", () => {
-  it("starts in free template mode with a $0 AI budget", async () => {
-    const m = await aiMode();
-    expect(m.mode).toBe("template");
-    expect(m.budget).toBe(0);
+describe("AI availability is reported honestly", () => {
+  it("says the provider is not configured when there is no key", async () => {
+    const s = await aiStatus();
+    expect(s.state).toBe("not_configured");
+    expect(s.message).toMatch(/not configured/);
+    expect(s.budgetUsd).toBe(0);
   });
-  it("stays in template mode without a key even if a budget is set", async () => {
+  it("stays off without a key even if a budget is set", async () => {
     await setAiBudgetUsd(25);
-    expect((await aiMode()).mode).toBe("template");
+    expect((await aiStatus()).state).toBe("not_configured");
     await setAiBudgetUsd(0);
+  });
+  it("never exposes the key in the status", async () => {
+    process.env.ANTHROPIC_API_KEY = "sk-ant-test-secret-value";
+    const s = await aiStatus();
+    expect(s.state).toBe("no_budget");
+    expect(JSON.stringify(s)).not.toContain("sk-ant");
+    delete process.env.ANTHROPIC_API_KEY;
+  });
+  it("fake providers can't be installed outside tests", () => {
+    const was = process.env.VITEST;
+    delete process.env.VITEST;
+    expect(() => setTestProvider(null)).toThrow(/only allowed in automated tests/);
+    process.env.VITEST = was;
   });
 });
 
@@ -146,5 +161,14 @@ describe("channels", () => {
 describe("Postgres placeholders", () => {
   it("converts ? to $n outside quotes and LIKE to ILIKE", () => {
     expect(toPostgres("SELECT * FROM t WHERE a = ? AND b LIKE ? AND c = '?'")).toBe("SELECT * FROM t WHERE a = $1 AND b ILIKE $2 AND c = '?'");
+  });
+});
+
+describe("Supabase Row Level Security", () => {
+  it("knows every table, so each one gets RLS switched on", async () => {
+    const { tableNames } = await import("@/lib/db");
+    const names = tableNames();
+    expect(names.length).toBeGreaterThanOrEqual(17);
+    for (const t of ["users", "leads", "lead_messages", "approvals", "agent_runs", "chat_turns", "cost_ledger", "settings"]) expect(names).toContain(t);
   });
 });

@@ -1,8 +1,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowUpRight, Mic, MicOff, Send, Volume2, VolumeX, X } from "lucide-react";
-import { api } from "@/lib/client";
+import { ArrowUpRight, Mic, MicOff, Send, Square, Volume2, VolumeX, X } from "lucide-react";
+import { api, useApi } from "@/lib/client";
 import { RobotHead } from "robot-heads";
 import { cx } from "@/components/ui";
 
@@ -11,7 +11,11 @@ import { cx } from "@/components/ui";
 export type Card = { title: string; lines: string[]; href?: string; tone?: "ok" | "warn" | "info" };
 export type Action = { label: string; href?: string; say?: string };
 export type Reply = { reply: string; speak: string; cards?: Card[]; actions?: Action[] };
-export type Msg = { role: "user" | "assistant"; text: string; cards?: Card[]; actions?: Action[] };
+/** One tool step the agent took, shown live under its reply. */
+export type Step = { id: string; label: string; state: "running" | "done" | "error" | "needs_approval"; detail?: string };
+/** engine: "ai" = a real model answered; "rules" = the rule-based helper (AI not on). */
+export type Msg = { role: "user" | "assistant"; text: string; cards?: Card[]; actions?: Action[]; engine?: "ai" | "rules"; steps?: Step[]; notice?: string; runId?: string; status?: string };
+export type AiInfo = { state: "ready" | "not_configured" | "no_budget" | "budget_used"; message: string; providerLabel: string; model: string; budgetUsd: number; spentUsd: number };
 export type OrbState = "idle" | "listening" | "thinking" | "speaking" | "searching" | "working" | "happy" | "error" | "sleeping";
 
 /* ------------------------------ Small stores ------------------------------ */
@@ -38,6 +42,44 @@ export const mutedStore = store<boolean>("vibly.muted", false, ls);
 export const awakeStore = store<boolean>("vibly.awake", false, ss);
 /** Whether the floating assistant panel is open (the sidebar's "Ask Vibly" opens it on desktop). */
 export const dockStore = store<boolean>("vibly.dock", false, ss);
+/** The current conversation (the server keeps its history, so the agent remembers earlier turns). */
+const convStore = store<string>("vibly.conversation", "", ss);
+
+/** Is real AI on? Shared by the sidebar, the assistant header and Settings. */
+export function useAiStatus() {
+  return useApi<AiInfo>("/api/ai/status");
+}
+/** Short honest label: "AI on" only when a real model will answer. */
+export const aiLabel = (s?: AiInfo | null) =>
+  !s ? "" : s.state === "ready" ? `AI on · ${s.providerLabel.replace(/ \(.*\)$/, "")}` : s.state === "not_configured" ? "AI not connected · rule-based helper" : s.state === "no_budget" ? "AI off · budget $0 · rule-based helper" : "AI paused · budget used · rule-based helper";
+
+/** Reads a server-sent-events response; falls back to plain JSON (e.g. the static web preview). */
+async function streamChat(path: string, body: unknown, onEvent: (e: Record<string, unknown>) => void, signal?: AbortSignal) {
+  const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
+  if (res.status === 401 && !location.pathname.startsWith("/login")) location.href = "/login";
+  const type = res.headers.get("content-type") || "";
+  if (!type.includes("text/event-stream")) {
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(json.error || `Request failed (${res.status})`);
+    onEvent({ type: "done", ...json });
+    return;
+  }
+  const reader = res.body!.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n\n")) >= 0) {
+      const chunk = buf.slice(0, i);
+      buf = buf.slice(i + 2);
+      const line = chunk.split("\n").find((l) => l.startsWith("data: "));
+      if (line) onEvent(JSON.parse(line.slice(6)));
+    }
+  }
+}
 
 /* ---------------------------------- Voice --------------------------------- */
 
@@ -158,28 +200,50 @@ export function AssistantChat({ initial = [], suggestions = [], onState, classNa
   // Scroll only the message list, never the page around it.
   useEffect(() => { const box = end.current?.parentElement; if (box) box.scrollTo({ top: box.scrollHeight, behavior: "smooth" }); }, [msgs, busy]);
 
+  const [runId, setRunId] = useState<string | null>(null);
+  // Update the reply being streamed (always the last message).
+  const patchLast = (f: (m: Msg) => Msg) => setMsgs((list) => (list.length && list[list.length - 1].role === "assistant" ? [...list.slice(0, -1), f(list[list.length - 1])] : list));
+
   const send = useCallback(async (raw: string) => {
     const t = raw.trim();
     if (!t || busy) return;
     voice.stop();
-    const history = msgs.slice(-6).map((m) => ({ role: m.role, content: m.text }));
-    setMsgs((m) => [...m, { role: "user", text: t }]);
+    setMsgs((m) => [...m, { role: "user", text: t }, { role: "assistant", text: "", steps: [] }]);
     setText("");
     setBusy(true);
+    let final: Record<string, unknown> | null = null;
     try {
-      const r = await api<Reply>("/api/assistant/chat", { body: { text: t, history } });
-      setMsgs((m) => [...m, { role: "assistant", text: r.reply, cards: r.cards, actions: r.actions }]);
-      voice.speak(r.speak);
-      setMood("happy");
+      await streamChat("/api/assistant/chat", { text: t, conversationId: convStore.get() || undefined }, (e) => {
+        if (e.type === "conversation") convStore.set(String(e.conversationId));
+        else if (e.type === "run") setRunId(String(e.runId));
+        else if (e.type === "text") patchLast((m) => ({ ...m, engine: "ai", text: m.text + String(e.delta) }));
+        else if (e.type === "tool") {
+          const s = e as unknown as Step & { id: string };
+          patchLast((m) => ({ ...m, engine: "ai", steps: [...(m.steps || []).filter((x) => x.id !== s.id), { id: s.id, label: s.label, state: s.state, detail: s.detail }] }));
+        } else if (e.type === "error") patchLast((m) => ({ ...m, engine: "ai", text: `${m.text}${m.text ? "\n\n" : ""}${String(e.message)}`, status: "failed" }));
+        else if (e.type === "done") final = e;
+      });
+      const r = final as (Reply & { engine?: "ai" | "rules"; notice?: string; runId?: string; status?: string }) | null;
+      if (r) {
+        patchLast((m) => ({ ...m, text: r.reply || m.text, cards: r.cards, actions: r.actions, engine: r.engine, notice: r.notice, runId: r.runId, status: r.status }));
+        voice.speak(r.speak || r.reply);
+        setMood(r.status === "failed" ? "error" : "happy");
+      } else setMood("error");
       setTimeout(() => setMood(null), 1800);
     } catch (e) {
-      setMsgs((m) => [...m, { role: "assistant", text: e instanceof Error ? e.message : "Something went wrong." }]);
+      patchLast((m) => ({ ...m, text: e instanceof Error ? e.message : "Something went wrong.", status: "failed" }));
       setMood("error");
       setTimeout(() => setMood(null), 2500);
     } finally {
       setBusy(false);
+      setRunId(null);
     }
-  }, [busy, msgs, voice]);
+  }, [busy, voice]);
+
+  const stop = async () => {
+    if (!runId) return;
+    await api(`/api/agent/runs/${runId}`, { body: { action: "cancel" } }).catch(() => null);
+  };
   useEffect(() => { sendRef.current = (t) => void send(t); }, [send]);
 
   const act = (a: Action) => (a.href ? router.push(a.href) : a.say ? void send(a.say) : undefined);
@@ -190,8 +254,24 @@ export function AssistantChat({ initial = [], suggestions = [], onState, classNa
         {msgs.map((m, i) => (
           <div key={i} className={cx("max-w-[92%]", m.role === "user" ? "ml-auto" : "")}>
             <div className={cx("rounded-[10px] px-4 py-2.5 text-[14px] leading-relaxed", m.role === "user" ? "rounded-br-md bg-gradient-to-br from-[#3b82f6] to-[#2563eb] text-white shadow-md shadow-blue-500/20" : "rounded-bl-md bg-[#f1f5fb] text-ink")}>
-              {m.role === "assistant" && <span className="mb-0.5 block text-[11px] font-semibold text-brand">Vibly</span>}
-              {m.text}
+              {m.role === "assistant" && (
+                <span className="mb-0.5 flex items-center gap-1.5 text-[11px] font-semibold text-brand">Vibly
+                  {m.engine === "rules" && <span className="rounded-md bg-amber-100 px-1.5 py-px text-[10px] font-medium text-amber-800" title={m.notice}>Rule-based · AI not on</span>}
+                  {m.engine === "ai" && <span className="rounded-md bg-emerald-100 px-1.5 py-px text-[10px] font-medium text-emerald-800">AI</span>}
+                </span>
+              )}
+              {m.steps && m.steps.length > 0 && (
+                <span className="mb-1.5 block space-y-0.5">
+                  {m.steps.map((s) => (
+                    <span key={s.id} className="flex items-center gap-1.5 text-[12px] text-muted">
+                      <span className={cx("size-1.5 rounded-full", s.state === "running" ? "animate-pulse bg-brand" : s.state === "done" ? "bg-emerald-500" : s.state === "needs_approval" ? "bg-amber-500" : "bg-rose-500")} />
+                      {s.label}{s.state === "needs_approval" ? ": needs your approval" : s.state === "error" ? `: failed${s.detail ? ` (${s.detail})` : ""}` : ""}
+                    </span>
+                  ))}
+                </span>
+              )}
+              {m.text ? <span className="whitespace-pre-wrap">{m.text}</span> : busy && i === msgs.length - 1 ? <span className="flex gap-1 py-1">{[0, 1, 2].map((k) => <span key={k} className="size-1.5 animate-bounce rounded-full bg-brand" style={{ animationDelay: `${k * 120}ms` }} />)}</span> : null}
+              {m.status === "cancelled" && <span className="mt-1 block text-[11px] text-muted">Task stopped. Say &quot;continue&quot; to pick it up.</span>}
             </div>
             {m.cards && m.cards.length > 0 && (
               <div className="mt-2 grid gap-2">
@@ -210,7 +290,6 @@ export function AssistantChat({ initial = [], suggestions = [], onState, classNa
             )}
           </div>
         ))}
-        {busy && <div className="flex gap-1 px-2 py-3">{[0, 1, 2].map((i) => <span key={i} className="size-1.5 animate-bounce rounded-full bg-brand" style={{ animationDelay: `${i * 120}ms` }} />)}</div>}
         <div ref={end} />
       </div>
       {suggestions.length > 0 && msgs.length <= 1 && (
@@ -228,7 +307,11 @@ export function AssistantChat({ initial = [], suggestions = [], onState, classNa
             {voice.state === "listening" ? <MicOff className="size-4" /> : <Mic className="size-4" />}
           </button>
         )}
-        <button type="submit" disabled={!text.trim() || busy} className="grid size-9 place-items-center rounded-full bg-gradient-to-br from-[#3b82f6] to-[#2563eb] text-white transition disabled:opacity-30" aria-label="Send"><Send className="size-4" /></button>
+        {busy && runId ? (
+          <button type="button" onClick={() => void stop()} className="grid size-9 place-items-center rounded-full bg-rose-500 text-white transition hover:bg-rose-600" aria-label="Stop this task" title="Stop"><Square className="size-3.5 fill-current" /></button>
+        ) : (
+          <button type="submit" disabled={!text.trim() || busy} className="grid size-9 place-items-center rounded-full bg-gradient-to-br from-[#3b82f6] to-[#2563eb] text-white transition disabled:opacity-30" aria-label="Send"><Send className="size-4" /></button>
+        )}
       </form>
     </div>
   );
@@ -244,6 +327,7 @@ export function AssistantDock() {
   const open = dockStore.use();
   const setOpen = (v: boolean | ((o: boolean) => boolean)) => dockStore.set(typeof v === "function" ? v(dockStore.get()) : v);
   const [orb, setOrb] = useState<OrbState>("idle");
+  const ai = useAiStatus();
   if (path.startsWith("/home") || path.startsWith("/overview")) return null;
   const explain = PAGE_TOPIC[Object.keys(PAGE_TOPIC).find((p) => path.startsWith(p)) || ""];
   return (
@@ -254,7 +338,7 @@ export function AssistantDock() {
             <Orb state={orb} size={44} />
             <div className="flex-1">
               <p className="text-sm font-bold">Vibly</p>
-              <p className="text-xs text-muted">Your AI outreach agent</p>
+              <p className="text-xs text-muted" title={ai.data?.message}>{aiLabel(ai.data) || "Outreach assistant"}</p>
             </div>
             <button onClick={() => setOpen(false)} className="grid size-8 place-items-center rounded-[10px] text-muted hover:bg-panel-2 hover:text-ink" aria-label="Close assistant"><X className="size-4" /></button>
           </div>

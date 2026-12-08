@@ -75,7 +75,14 @@ CREATE TABLE IF NOT EXISTS agent_runs (
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS chat_turns (
+  id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, user_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL,
+  engine TEXT NOT NULL DEFAULT '', run_id TEXT, created_at TEXT NOT NULL
+);
 `;
+
+/** Every table this app creates (used to switch on Row Level Security in Supabase). */
+export const tableNames = () => [...TABLES.matchAll(/CREATE TABLE IF NOT EXISTS ([a-z_]+)/g)].map((m) => m[1]);
 
 /** Columns added after the first release; applied to existing databases on start-up (idempotent). */
 const ADDED_COLUMNS: [string, string][] = [
@@ -86,6 +93,10 @@ const ADDED_COLUMNS: [string, string][] = [
   // Existing accounts become owners; new teammates get the role chosen when they are added.
   ["users", "role TEXT NOT NULL DEFAULT 'owner'"], ["users", "session_version INTEGER NOT NULL DEFAULT 0"],
   ["lead_messages", "approved_by TEXT"], ["lead_messages", "approved_at TEXT"], ["lead_messages", "kind TEXT NOT NULL DEFAULT 'first'"],
+  // Agent tasks: which provider ran them, a title, progress, and a cancel flag checked between steps.
+  ["agent_runs", "provider TEXT NOT NULL DEFAULT ''"], ["agent_runs", "title TEXT NOT NULL DEFAULT ''"],
+  ["agent_runs", "progress TEXT NOT NULL DEFAULT ''"], ["agent_runs", "steps INTEGER NOT NULL DEFAULT 0"],
+  ["agent_runs", "cancel_requested INTEGER NOT NULL DEFAULT 0"],
 ];
 
 const INDEXES = `
@@ -98,6 +109,8 @@ CREATE INDEX IF NOT EXISTS idx_leads_job ON leads(job_id);
 CREATE INDEX IF NOT EXISTS idx_approvals_status ON approvals(status, created_at);
 CREATE INDEX IF NOT EXISTS idx_cost_created ON cost_ledger(created_at);
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at);
+CREATE INDEX IF NOT EXISTS idx_chat_turns ON chat_turns(conversation_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_agent_runs_user ON agent_runs(user_id, updated_at);
 `;
 
 /* --------------------------------- Drivers -------------------------------- */
@@ -172,6 +185,10 @@ async function open(): Promise<Driver> {
     await d.exec(TABLES.replace(/\bREAL\b/g, "DOUBLE PRECISION"));
     for (const [table, col] of ADDED_COLUMNS) await d.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col}`);
     await d.exec(INDEXES);
+    // Supabase exposes the public schema through its Data API. Row Level Security with no policies
+    // closes that door; this server connects as the table owner, which RLS does not restrict.
+    const names = tableNames();
+    for (const t of names) await d.exec(`ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`);
     return d;
   }
   fs.mkdirSync(DATA_DIR, { recursive: true });

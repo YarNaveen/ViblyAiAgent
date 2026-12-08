@@ -5,7 +5,8 @@ import { all, count } from "./db";
 import { env } from "./config";
 import { createJob, listJobs, setJobStatus, TARGET_CATEGORIES } from "./discovery";
 import { llmAvailable, structured, type ChatTurn } from "./llm";
-import { aiMode, sendingEnabled } from "./flags";
+import { aiStatus } from "./ai";
+import { sendingEnabled } from "./flags";
 import { discoverySource, SOURCE_LABEL } from "./outreach/find";
 import { draftForLeads, emailConfigured, queuedCount, sentToday } from "./outreach";
 import { recoverResearch, requestResearch } from "./research";
@@ -34,7 +35,7 @@ export async function snapshot() {
   today.setHours(0, 0, 0, 0);
   const since = today.toISOString();
   const jobs = await listJobs();
-  const [ai, sendingOn, queued] = await Promise.all([aiMode(), sendingEnabled(), queuedCount()]);
+  const [ai, sendingOn, queued] = await Promise.all([aiStatus(), sendingEnabled(), queuedCount()]);
   const source = discoverySource();
   const c = await Promise.all([
     n("SELECT COUNT(*) n FROM leads"),
@@ -64,7 +65,7 @@ export async function snapshot() {
     sendingOn,
     systems: [
       { key: "places", label: "Business discovery", ok: source !== "demo", on: SOURCE_LABEL[source], off: "Sample businesses only" },
-      { key: "ai", label: "AI brain", ok: ai.mode === "claude", on: "Claude online", off: `Free template mode (${ai.reason})` },
+      { key: "ai", label: "AI", ok: ai.state === "ready", on: `${ai.providerLabel} on`, off: ai.state === "not_configured" ? "AI provider not configured: rule-based helper only" : ai.message },
       { key: "email", label: "Email", ok: emailConfigured() && sendingOn, on: "Sending on", off: !emailConfigured() ? "Not set up: nothing is sent" : "Sending switched off: messages wait in the queue" },
       { key: "inbound", label: "Reply inbox", ok: Boolean(env.inboundSecret || env.resendWebhookSecret), on: "Replies arrive automatically", off: "Log replies by hand" },
     ],
@@ -122,7 +123,7 @@ export async function briefing(user: User, hour: number) {
     ],
     priorities,
     systems: s.systems,
-    ai: { mode: s.ai.mode, reason: s.ai.reason },
+    ai: { state: s.ai.state, message: s.ai.message },
     sendingOn: s.sendingOn,
     jobs: [...s.jobsRunning, ...s.jobsPaused].map((j) => ({ id: j.id, name: j.name, status: j.status, added: j.added, found: j.found })),
     suggestions: suggestions(s),

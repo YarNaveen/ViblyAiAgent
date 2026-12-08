@@ -19,21 +19,8 @@ export function monthStart(d = new Date()) {
 }
 /** Recorded Claude spend since the start of this month (UTC). */
 export async function aiSpentThisMonth() {
-  const r = await get<{ s: number | null }>("SELECT SUM(usd) s FROM cost_ledger WHERE provider = 'anthropic' AND created_at >= ?", monthStart());
+  const r = await get<{ s: number | null }>("SELECT SUM(usd) s FROM cost_ledger WHERE unit = 'tokens' AND created_at >= ?", monthStart());
   return Number(r?.s ?? 0);
 }
 
-export type AiMode = { mode: "claude" | "template"; reason: string; budget: number; spent: number; hasKey: boolean };
-/**
- * Claude is used only when a key is configured AND the monthly budget is above $0 AND not used
- * up. Otherwise every AI feature runs in free template mode.
- */
-export async function aiMode(): Promise<AiMode> {
-  const [budget, spent] = await Promise.all([aiBudgetUsd(), aiSpentThisMonth()]);
-  const hasKey = env.hasAnthropic;
-  if (!hasKey) return { mode: "template", reason: "No Claude API key set", budget, spent, hasKey };
-  if (budget <= 0) return { mode: "template", reason: "AI budget is $0 (free mode)", budget, spent, hasKey };
-  if (spent >= budget) return { mode: "template", reason: `This month's AI budget ($${budget}) is used up`, budget, spent, hasKey };
-  return { mode: "claude", reason: "Claude online", budget, spent, hasKey };
-}
-export const aiEnabled = async () => (await aiMode()).mode === "claude";
+// AI availability (provider configured + budget) lives in ./ai (aiStatus / aiReady).

@@ -1,7 +1,8 @@
 import { authed } from "@/lib/api";
 import { all, count } from "@/lib/db";
 import { env } from "@/lib/config";
-import { aiMode, sendingEnabled } from "@/lib/flags";
+import { aiStatus } from "@/lib/ai";
+import { sendingEnabled } from "@/lib/flags";
 import { recoverResearch } from "@/lib/research";
 import { discoverySource } from "@/lib/outreach/find";
 import { emailConfigured, leadView, queuedCount, sentToday, LEAD_STATUSES, type Lead } from "@/lib/outreach";
@@ -28,7 +29,7 @@ export const GET = authed(async ({ req }) => {
     ids.length ? all<Last>(`SELECT lead_id, direction, body, created_at FROM lead_messages WHERE lead_id IN (${marks}) AND status IN ('sent','received') ORDER BY created_at DESC`, ...ids) : Promise.resolve([] as Last[]),
     all<{ status: string; n: number }>("SELECT status, COUNT(*) n FROM leads GROUP BY status"),
     count("SELECT COUNT(DISTINCT lead_id) n FROM lead_messages WHERE needs_human = 1 AND status = 'draft'"),
-    aiMode(), sendingEnabled(), sentToday(), queuedCount(),
+    aiStatus(), sendingEnabled(), sentToday(), queuedCount(),
   ]);
   const firstBy = <T extends { lead_id: string }>(list: T[]) => {
     const m = new Map<string, Omit<T, "lead_id">>();
@@ -44,7 +45,7 @@ export const GET = authed(async ({ req }) => {
   return {
     leads, counts,
     config: {
-      places: discoverySource() !== "demo", discovery: discoverySource(), email: emailConfigured(), sendingOn, llm: ai.mode === "claude", aiReason: ai.reason,
+      places: discoverySource() !== "demo", discovery: discoverySource(), email: emailConfigured(), sendingOn, llm: ai.state === "ready", aiReason: ai.message,
       inbound: Boolean(env.inboundSecret || env.resendWebhookSecret), publicUrl: env.publicBaseUrl, company: env.outreachCompany, from: env.outreachFrom, address: env.outreachAddress,
     },
     sending: { sentToday: sent, limit: env.outreachDailyLimit, waiting, on: sendingOn },

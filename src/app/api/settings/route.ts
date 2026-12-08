@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { authed, parseBody } from "@/lib/api";
 import { audit, setSetting } from "@/lib/db";
-import { aiMode, sendingEnabled, setAiBudgetUsd, setSendingEnabled } from "@/lib/flags";
+import { aiStatus } from "@/lib/ai";
+import { sendingEnabled, setAiBudgetUsd, setSendingEnabled } from "@/lib/flags";
 import { autoReplyEnabled, baseUrl, emailConfigured, sendQueued } from "@/lib/outreach";
 
 /** Owner switches. GET is visible to the whole team; changing them needs the owner role. */
 export const GET = authed(async () => {
-  const ai = await aiMode();
+  const ai = await aiStatus();
   return { sendingEnabled: await sendingEnabled(), autoReply: await autoReplyEnabled(), emailConfigured: emailConfigured(), ai };
 });
 
@@ -24,5 +25,5 @@ export const POST = authed(async ({ req, user }) => {
   await audit("user", "settings.change", user.id, undefined, b);
   // Turning sending on releases the approved queue now (within the daily limit).
   const released = b.sendingEnabled ? await sendQueued(baseUrl(req)) : null;
-  return { released, sendingEnabled: await sendingEnabled(), autoReply: await autoReplyEnabled(), ai: await aiMode() };
+  return { released, sendingEnabled: await sendingEnabled(), autoReply: await autoReplyEnabled(), ai: await aiStatus() };
 }, "settings");

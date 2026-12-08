@@ -107,7 +107,7 @@ export async function draftForLeads(ids: string[]) {
         await run("DELETE FROM lead_messages WHERE lead_id = ? AND status = 'draft' AND direction = 'out'", l.id);
         await insert("lead_messages", {
           id: uid("lm_"), lead_id: l.id, direction: "out", channel: l.email ? "email" : "manual", subject: d.subject, body: d.body,
-          status: "draft", author: "ai", kind: "first", created_at: now(),
+          status: "draft", author: d.engine === "ai" ? "ai" : "template", kind: "first", created_at: now(),
         });
         await setStatus(l.id, "drafted", { pitch: { headline: d.sample_headline, tagline: d.sample_tagline } });
         drafted++;
@@ -264,11 +264,11 @@ export async function handleInbound(lead: Lead, rawText: string, subject: string
   const replyChannel: Channel = channel === "whatsapp" ? "whatsapp" : lead.email ? "email" : "manual";
   const silent = d.intent === "auto_reply" || d.intent === "unsubscribe" || d.intent === "not_interested";
   if (!silent && (d.needs_human || !d.reply)) {
-    await insert("lead_messages", { id: uid("lm_"), lead_id: lead.id, direction: "out", channel: replyChannel, subject: reSubject, body: d.reply || "", status: "draft", intent: d.intent, needs_human: true, author: "ai-reply", kind: "reply", error: d.reason, created_at: now() });
+    await insert("lead_messages", { id: uid("lm_"), lead_id: lead.id, direction: "out", channel: replyChannel, subject: reSubject, body: d.reply || "", status: "draft", intent: d.intent, needs_human: true, author: d.engine === "ai" ? "ai-reply" : "rules-reply", kind: "reply", error: d.reason, created_at: now() });
   } else if (!silent && d.reply) {
     const auto = (await autoReplyEnabled()) && replyChannel !== "manual" && !(await isSuppressed(lead.email));
-    if (auto) await sendReply(lead, reSubject, d.reply, "ai-reply", base, replyChannel);
-    else await insert("lead_messages", { id: uid("lm_"), lead_id: lead.id, direction: "out", channel: replyChannel, subject: reSubject, body: d.reply, status: "draft", intent: d.intent, needs_human: false, author: "ai-reply", kind: "reply", created_at: now() });
+    if (auto) await sendReply(lead, reSubject, d.reply, d.engine === "ai" ? "ai-reply" : "rules-reply", base, replyChannel);
+    else await insert("lead_messages", { id: uid("lm_"), lead_id: lead.id, direction: "out", channel: replyChannel, subject: reSubject, body: d.reply, status: "draft", intent: d.intent, needs_human: false, author: d.engine === "ai" ? "ai-reply" : "rules-reply", kind: "reply", created_at: now() });
   }
   await audit("agent", "leads.reply", null, lead.id, { intent: d.intent, needs_human: d.needs_human, channel });
   return d;
@@ -295,7 +295,7 @@ export async function prepareFollowups() {
     if (l.email && (await isSuppressed(l.email))) continue;
     const first = await get<LeadMessage>("SELECT * FROM lead_messages WHERE lead_id = ? AND direction = 'out' AND status = 'sent' ORDER BY created_at LIMIT 1", l.id);
     const d = await draftFollowup(leadFacts(l), first?.subject || "");
-    await insert("lead_messages", { id: uid("lm_"), lead_id: l.id, direction: "out", channel: first?.channel === "whatsapp" ? "whatsapp" : l.email ? "email" : "manual", subject: d.subject, body: d.body, status: "draft", author: "ai", kind: "followup", created_at: now() });
+    await insert("lead_messages", { id: uid("lm_"), lead_id: l.id, direction: "out", channel: first?.channel === "whatsapp" ? "whatsapp" : l.email ? "email" : "manual", subject: d.subject, body: d.body, status: "draft", author: "template", kind: "followup", created_at: now() });
     await update("leads", l.id, { followups: Number(l.followups || 0) + 1, updated_at: now() });
     drafted++;
   }

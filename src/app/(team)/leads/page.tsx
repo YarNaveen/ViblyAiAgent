@@ -279,6 +279,10 @@ function Pill({ ok, on, off }: { ok: boolean; on: string; off: string }) {
   return <span className={cx("flex items-center gap-1.5 rounded-[10px] border px-3 py-1.5 text-[12px]", ok ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-amber-200 bg-amber-50 text-amber-800")}>{ok ? <Check className="size-3.5" /> : <AlertTriangle className="size-3.5" />}{ok ? on : off}</span>;
 }
 
+/** Who wrote an outgoing message: says plainly when no AI was involved. */
+const authorLabel = (a: string) =>
+  a === "ai" ? "AI-written message" : a === "ai-reply" ? "AI reply" : a === "rules-reply" ? "Rule-based reply (AI off)" : a === "template" ? "Template message (AI off)" : a.startsWith("admin") ? "You" : "Message";
+
 function LeadDrawer({ id, onClose, onChanged, emailOn, inline }: { id: string; onClose: () => void; onChanged: () => void; emailOn: boolean; inline?: boolean }) {
   const toast = useToast();
   const d = useApi<Detail>(`/api/leads/${id}`);
@@ -403,7 +407,7 @@ function LeadDrawer({ id, onClose, onChanged, emailOn, inline }: { id: string; o
                   {thread.map((m) => (
                     <div key={m.id} className={cx("max-w-[88%] rounded-[10px] px-4 py-3 text-sm", m.direction === "in" ? "bg-panel-2" : "ml-auto bg-brand text-white")}>
                       <p className={cx("mb-1 text-[11px]", m.direction === "in" ? "text-muted" : "text-white/55")}>
-                        {m.direction === "in" ? (m.author === "logged" ? "They said (logged by you)" : "They replied") : m.author === "ai-reply" ? "AI replied" : m.author.startsWith("admin") ? "You" : "AI · first message"} · {timeAgo(m.created_at)}{m.external_id === "simulated" ? " · simulated" : m.external_id === "manual" ? " · sent by you" : ""}
+                        {m.direction === "in" ? (m.author === "logged" ? "They said (logged by you)" : "They replied") : authorLabel(m.author)} · {timeAgo(m.created_at)}{m.external_id === "simulated" ? " · simulated in an old version, never delivered" : m.external_id === "manual" ? " · sent by you" : ""}
                       </p>
                       <p className="whitespace-pre-wrap leading-relaxed">{m.direction === "out" ? withLink(m.body) : m.body}</p>
                     </div>

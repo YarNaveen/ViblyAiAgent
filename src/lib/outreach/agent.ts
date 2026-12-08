@@ -11,10 +11,13 @@ import { llmAvailable, structured, type ChatTurn } from "../llm";
 export type LeadFacts = {
   name: string; category: string; area: string; rating: number | null; reviews: number | null; website: string; gaps: string[];
 };
-export type Draft = { subject: string; body: string; sample_headline: string; sample_tagline: string };
+/** `engine` says who wrote it: the AI model, or the fixed template when AI is off. */
+export type Draft = { subject: string; body: string; sample_headline: string; sample_tagline: string; engine?: "ai" | "template" };
 export type ReplyDecision = {
   intent: "interested" | "question" | "not_interested" | "unsubscribe" | "unclear" | "auto_reply";
   needs_human: boolean; reason: string; reply: string;
+  /** Who decided: the AI model or the keyword rules used when AI is off. */
+  engine?: "ai" | "rules";
 };
 
 const SERVICES = `What we offer (${env.outreachCompany}):
@@ -50,22 +53,23 @@ Also write sample_headline (max 5 words) and sample_tagline (max 8 words) for th
     effort: "low", maxTokens: 4000, ref: "draft",
   });
   if (!data.body.includes("{{SAMPLE_LINK}}")) data.body += "\n\nYour free sample: {{SAMPLE_LINK}}";
-  return data;
+  return { ...data, engine: "ai" };
 }
 
 function demoDraft(f: LeadFacts): Draft {
   const gap = f.gaps.find((g) => /website/i.test(g)) ? "we noticed you don't have a website yet" : f.gaps[0] ? `we noticed: ${f.gaps[0].toLowerCase()}` : "we'd love to help more people find you";
   return {
     subject: `A free poster for ${f.name.replace(/ \(sample\)$/, "")}`,
-    body: `Hello ${f.name.replace(/ \(sample\)$/, "")} team,\n\nI'm Mitra, an AI assistant at ${env.outreachCompany}. We help local ${f.category.toLowerCase() || "businesses"} in ${f.area} get more customers with ready-to-post posters, short videos and a simple website. ${gap[0].toUpperCase() + gap.slice(1)}.\n\nWe made free sample posters for you, and you can watch short demo videos of our work here:\n{{SAMPLE_LINK}}\n\nYou approve everything before it goes live. Shall I set this up for you?`,
+    body: `Hello ${f.name.replace(/ \(sample\)$/, "")} team,\n\nThis is the team at ${env.outreachCompany}. We help local ${f.category.toLowerCase() || "businesses"} in ${f.area} get more customers with ready-to-post posters, short videos and a simple website. ${gap[0].toUpperCase() + gap.slice(1)}.\n\nWe made free sample posters for you, and you can watch short demo videos of our work here:\n{{SAMPLE_LINK}}\n\nYou approve everything before it goes live. Shall I set this up for you?`,
     sample_headline: "Now Serving Your Area",
     sample_tagline: `Visit us in ${f.area}`.slice(0, 60),
+    engine: "template",
   };
 }
 
 export async function decideReply(f: LeadFacts, thread: { direction: "out" | "in"; body: string }[], joinLink: string): Promise<ReplyDecision> {
   const last = thread[thread.length - 1]?.body || "";
-  if (!(await llmAvailable())) return demoDecide(last, joinLink);
+  if (!(await llmAvailable())) return { ...demoDecide(last, joinLink), engine: "rules" };
   const turns: ChatTurn[] = [];
   for (const m of thread) {
     const role = m.direction === "out" ? "assistant" : "user";
@@ -94,7 +98,7 @@ Replies: under 90 words, same language as their message.`,
     },
     effort: "medium", maxTokens: 4000, ref: "reply",
   });
-  return data;
+  return { ...data, engine: "ai" };
 }
 
 /** A short, polite follow-up for a business that hasn't answered. Free template (no AI call). */

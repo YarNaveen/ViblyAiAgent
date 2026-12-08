@@ -2,9 +2,9 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { Bot, Clapperboard, LayoutGrid, Loader2, LogOut, Menu, Radar, Search, Users, X } from "lucide-react";
+import { Bot, Clapperboard, LayoutGrid, Loader2, LogOut, Menu, Radar, Search, Settings, Users, X } from "lucide-react";
 import { RobotHead } from "robot-heads";
-import { AssistantDock, dockStore } from "@/components/assistant";
+import { AssistantDock, dockStore, useAiStatus } from "@/components/assistant";
 import { ToastProvider, cx } from "@/components/ui";
 
 type Me = { user: { name: string; email: string } | null; setupNeeded: boolean };
@@ -12,10 +12,11 @@ type Counts = Record<string, number>;
 
 const NAV = [
   { href: "/overview", label: "Overview", icon: LayoutGrid },
-  { href: "/home", label: "Assistant", icon: Bot, tag: "Live" },
+  { href: "/home", label: "Assistant", icon: Bot, tag: "ai" },
   { href: "/discovery", label: "Discovery", icon: Radar },
   { href: "/leads", label: "Vendors", icon: Users, count: "all" },
   { href: "/demos", label: "Demo videos", icon: Clapperboard },
+  { href: "/settings", label: "Settings", icon: Settings },
 ];
 const PIPELINE = [
   { id: "attention", label: "Needs you", dot: "bg-rose-400" },
@@ -33,6 +34,7 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
   const [me, setMe] = useState<Me | null>(null);
   const [counts, setCounts] = useState<Counts>({});
   const [mobile, setMobile] = useState(false);
+  const ai = useAiStatus();
   useEffect(() => {
     let live = true;
     fetch("/api/auth/me").then((r) => r.json()).then((m: Me) => {
@@ -86,7 +88,7 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
                 <Link key={n.href} href={n.href} onClick={() => setMobile(false)}
                   className={cx("flex items-center gap-3 rounded-[10px] px-2.5 py-2 text-[13.5px] transition", active ? "bg-[#0f1b2d] text-white shadow-md shadow-slate-900/20" : "text-ink/75 hover:bg-slate-100 hover:text-ink")}>
                   <n.icon className="size-[17px]" />{n.label}
-                  {n.tag && <span className={cx("ml-auto rounded-[10px] px-2 py-0.5 text-[10px] font-medium", active ? "bg-white/15 text-white" : "bg-emerald-50 text-emerald-700")}>{n.tag}</span>}
+                  {n.tag && ai.data && <span title={ai.data.message} className={cx("ml-auto rounded-[10px] px-2 py-0.5 text-[10px] font-medium", active ? "bg-white/15 text-white" : ai.data.state === "ready" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800")}>{ai.data.state === "ready" ? "AI on" : "AI off"}</span>}
                   {n.count && <span className={cx("ml-auto text-[11.5px] tabular-nums", active ? "text-white/60" : "text-muted")}>{counts[n.count] ?? 0}</span>}
                 </Link>
               );

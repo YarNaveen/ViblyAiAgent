@@ -99,18 +99,18 @@ export const mediaView = (m: DemoMedia) => ({
 });
 
 /**
- * What a vendor's sample page shows: up to 6 resources (at most 3 of each type), this business
- * type's own first, then work for any business.
+ * What a vendor's sample page shows, from the Demo library only: posters, social posts, videos and
+ * websites, each kept separate. This business type's own work comes first, then work for any business.
  */
+const DEMO_CAP: Record<string, number> = { poster: 6, post: 6, video: 3, website: 3 };
 export async function demosFor(industry: string) {
-  const rows = await all<DemoMedia>("SELECT * FROM demo_media ORDER BY CASE WHEN industry = ? THEN 0 WHEN industry = 'general' THEN 1 ELSE 2 END, created_at DESC LIMIT 60", industry);
+  const rows = await all<DemoMedia>("SELECT * FROM demo_media ORDER BY CASE WHEN industry = ? THEN 0 WHEN industry = 'general' THEN 1 ELSE 2 END, created_at DESC LIMIT 200", industry);
   const per: Record<string, number> = {};
   const out: DemoMedia[] = [];
   for (const m of rows) {
     const r = resourceOf(m);
-    if ((per[r] = (per[r] || 0) + 1) > 3) continue;
+    if ((per[r] = (per[r] || 0) + 1) > (DEMO_CAP[r] ?? 3)) continue;
     out.push(m);
-    if (out.length >= 6) break;
   }
   return out.map(mediaView);
 }

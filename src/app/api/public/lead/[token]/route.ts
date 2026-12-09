@@ -20,7 +20,7 @@ export const GET = open(async (req, params) => {
     company: env.outreachCompany,
     demos: await demosFor(l.industry),
     // Free click-to-chat: the business messages us first (no paid template needed).
-    whatsapp: env.whatsappNumber ? waLink(env.whatsappNumber, `Hi ${env.outreachCompany}, this is ${name}. I saw my free sample. (ref ${l.token.slice(0, 8)})`) : "",
+    whatsapp: env.whatsappNumber ? waLink(env.whatsappNumber, `Hi ${env.outreachCompany}, this is ${name}. I saw your samples. (ref ${l.token.slice(0, 8)})`) : "",
   };
 });
 

@@ -42,7 +42,7 @@ export async function draftOutreach(f: LeadFacts): Promise<Draft> {
 The email must:
 - Be under 110 words, addressed to the team at the business by its name.
 - Mention one or two specific gaps from the facts (for example no website) and how we help, politely.
-- Say we made free sample posters for them and they can also watch short demo videos of our work, and include the exact placeholder {{SAMPLE_LINK}} once, on its own line.
+- Say they can see sample posters, social media posts, short videos and websites we made for businesses like theirs, and include the exact placeholder {{SAMPLE_LINK}} once, on its own line. Do not say these were made for them personally.
 - End with a simple yes/no question (for example "Shall I set this up for you?").
 Also write sample_headline (max 5 words) and sample_tagline (max 8 words) for the sample poster: generic and true for any business of this kind. No prices, offers, discounts or claims.`,
     messages: [{ role: "user", content: JSON.stringify(f) }],
@@ -59,8 +59,8 @@ Also write sample_headline (max 5 words) and sample_tagline (max 8 words) for th
 function demoDraft(f: LeadFacts): Draft {
   const gap = f.gaps.find((g) => /website/i.test(g)) ? "we noticed you don't have a website yet" : f.gaps[0] ? `we noticed: ${f.gaps[0].toLowerCase()}` : "we'd love to help more people find you";
   return {
-    subject: `A free poster for ${f.name.replace(/ \(sample\)$/, "")}`,
-    body: `Hello ${f.name.replace(/ \(sample\)$/, "")} team,\n\nThis is the team at ${env.outreachCompany}. We help local ${f.category.toLowerCase() || "businesses"} in ${f.area} get more customers with ready-to-post posters, short videos and a simple website. ${gap[0].toUpperCase() + gap.slice(1)}.\n\nWe made free sample posters for you, and you can watch short demo videos of our work here:\n{{SAMPLE_LINK}}\n\nYou approve everything before it goes live. Shall I set this up for you?`,
+    subject: `Posters and posts for ${f.name.replace(/ \(sample\)$/, "")}`,
+    body: `Hello ${f.name.replace(/ \(sample\)$/, "")} team,\n\nThis is the team at ${env.outreachCompany}. We help local ${f.category.toLowerCase() || "businesses"} in ${f.area} get more customers with ready-to-post posters, short videos and a simple website. ${gap[0].toUpperCase() + gap.slice(1)}.\n\nYou can see sample posters, social media posts, short videos and websites we made for businesses like yours here:\n{{SAMPLE_LINK}}\n\nYou approve everything before it goes live. Shall I set this up for you?`,
     sample_headline: "Now Serving Your Area",
     sample_tagline: `Visit us in ${f.area}`.slice(0, 60),
     engine: "template",
@@ -105,10 +105,10 @@ Replies: under 90 words, same language as their message.`,
 export async function draftFollowup(f: LeadFacts, firstSubject: string): Promise<{ subject: string; body: string }> {
   const name = f.name.replace(/ \(sample\)$/, "");
   return {
-    subject: firstSubject ? (/^re:/i.test(firstSubject) ? firstSubject : `Re: ${firstSubject}`) : `Following up: free samples for ${name}`,
+    subject: firstSubject ? (/^re:/i.test(firstSubject) ? firstSubject : `Re: ${firstSubject}`) : `Following up: samples for ${name}`,
     body: `Hello ${name} team,
 
-Just following up on my earlier message. The free sample posters we made for you are still here:
+Just following up on my earlier message. The sample posters, social media posts and videos I shared are still here:
 {{SAMPLE_LINK}}
 
 If it's not a good time, no problem at all: reply "no" and we won't write again.`,

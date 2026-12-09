@@ -72,16 +72,6 @@ export const env = {
   mainAppUrl: process.env.MAIN_APP_URL || "",
 };
 
-/**
- * Prices the AI may quote to businesses in messages (sales copy, not billing: the app takes no
- * payments). Keep in sync with what you actually sell.
- */
-export const PLANS = [
-  { name: "Starter Campaign", priceInr: 499, period: "per campaign", features: ["2 promotional posters", "1 short promotional video", "2 captions"] },
-  { name: "Business Growth", priceInr: 1499, period: "per month", features: ["8 posters", "2 short videos", "Captions, hashtags and a monthly content calendar"] },
-  { name: "Marketing Pro", priceInr: 3999, period: "per month", features: ["12 posters", "4 videos", "Stories, strategy and priority revisions"] },
-];
-
 /** List prices in USD per million tokens (input, output) and the cache-read multiplier of input. */
 export const MODEL_PRICES: Record<string, { input: number; output: number; cacheRead: number }> = {
   "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.05 },

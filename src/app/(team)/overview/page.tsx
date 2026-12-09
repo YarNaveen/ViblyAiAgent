@@ -157,8 +157,10 @@ export default function OverviewPage() {
               </div>
             </div>
 
-            {/* AI Assistant */}
-            <div className="flex min-h-[560px] flex-col rounded-[10px] border border-line/80 bg-white p-5 shadow-[0_14px_36px_-22px_rgba(30,64,175,0.35)] xl:h-full">
+            {/* AI Assistant. On wide screens the panel is taken out of the flow (absolute) so the KPI
+                cards alone set the row height; the chat scrolls inside it and never stretches the cards. */}
+            <div className="relative h-[620px] xl:h-auto xl:min-h-[560px]">
+            <div className="absolute inset-0 flex flex-col overflow-hidden rounded-[10px] border border-line/80 bg-white p-5 shadow-[0_14px_36px_-22px_rgba(30,64,175,0.35)]">
               <div className="mb-4 flex items-center gap-2">
                 <Sparkles className="size-4 text-brand" /><p className="text-[15px] font-medium">AI Assistant</p>
                 <Link href="/home" className="ml-auto grid size-9 place-items-center rounded-full border border-line hover:text-brand" aria-label="Open the full assistant"><Paperclip className="size-4" /></Link>
@@ -173,6 +175,7 @@ export default function OverviewPage() {
               <AssistantChat className="min-h-0 flex-1" onState={setFace}
                 suggestions={["Give me a status report", "What needs my attention?", "Research the top 5"]}
                 initial={[{ role: "assistant", text: `Here's your overview: ${d.totals.businesses} businesses, ${d.totals.reached} contacted, ${d.totals.answered} answered. Ask me for details or tell me what to do next.` }]} />
+            </div>
             </div>
           </div>
         )}

@@ -1,28 +1,13 @@
 import { authed } from "@/lib/api";
 import { snapshot } from "@/lib/assistant";
-import { all, count } from "@/lib/db";
+import { all } from "@/lib/db";
 import { costSummary } from "@/lib/costs";
 
-const n = (sql: string, ...args: (string | number)[]) => count(sql, ...args);
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 10000) / 100 : 0);
 
 /** Overview dashboard: KPIs, 14-day outreach activity, pipeline and top vendors. Read-only. */
 export const GET = authed(async () => {
-  const s = await snapshot();
-  const total = s.businesses;
-  const [reached, answered, withEmail, lost, aiReplies, outSent, received] = await Promise.all([
-    n("SELECT COUNT(*) n FROM leads WHERE status IN ('contacted','replied','interested','onboarded','not_interested','unsubscribed')"),
-    n("SELECT COUNT(*) n FROM leads WHERE status IN ('replied','interested','onboarded','not_interested')"),
-    n("SELECT COUNT(*) n FROM leads WHERE email != ''"),
-    n("SELECT COUNT(*) n FROM leads WHERE status IN ('not_interested','unsubscribed')"),
-    n("SELECT COUNT(*) n FROM lead_messages WHERE author = 'ai-reply' AND status = 'sent'"),
-    n("SELECT COUNT(*) n FROM lead_messages WHERE direction = 'out' AND status = 'sent'"),
-    n("SELECT COUNT(*) n FROM lead_messages WHERE direction = 'in'"),
-  ]);
-  const positive = s.interested + s.onboarded;
-  const noEmail = total - withEmail;
-
-  // Last 14 days of messages, sent vs received.
+  // Last 14 days, oldest first.
   const days: { day: string; out: number; in: number }[] = [];
   for (let i = 13; i >= 0; i--) {
     const d = new Date();
@@ -30,18 +15,27 @@ export const GET = authed(async () => {
     d.setDate(d.getDate() - i);
     days.push({ day: d.toISOString().slice(0, 10), out: 0, in: 0 });
   }
-  const rows = await all<{ d: string; direction: string; c: number }>(
-    "SELECT substr(created_at,1,10) d, direction, COUNT(*) c FROM lead_messages WHERE created_at >= ? AND status IN ('sent','received') GROUP BY d, direction",
-    days[0]!.day,
-  );
+  // Everything in parallel: the database is far away, so waiting on queries one by one is slow.
+  const [s, rows, top, costs] = await Promise.all([
+    snapshot(),
+    all<{ d: string; direction: string; c: number }>(
+      "SELECT substr(created_at,1,10) d, direction, COUNT(*) c FROM lead_messages WHERE created_at >= ? AND status IN ('sent','received') GROUP BY d, direction",
+      days[0]!.day,
+    ),
+    all<{ id: string; name: string; category: string; area: string; status: string; score: number; rating: number | null }>(
+      "SELECT id, name, category, area, status, score, rating FROM leads WHERE status NOT IN ('unsubscribed','not_interested') ORDER BY score DESC, updated_at DESC LIMIT 5",
+    ),
+    costSummary(),
+  ]);
+  const total = s.businesses;
+  const { reached, answered, withEmail, lost, aiReplies, outSent, received } = s;
+  const positive = s.interested + s.onboarded;
+  const noEmail = total - withEmail;
+
   for (const r of rows) {
     const day = days.find((x) => x.day === r.d);
     if (day) day[r.direction === "in" ? "in" : "out"] += Number(r.c);
   }
-
-  const top = await all<{ id: string; name: string; category: string; area: string; status: string; score: number; rating: number | null }>(
-    "SELECT id, name, category, area, status, score, rating FROM leads WHERE status NOT IN ('unsubscribed','not_interested') ORDER BY score DESC, updated_at DESC LIMIT 5",
-  );
 
   return {
     totals: { businesses: total, reached, answered, positive, withEmail, noEmail, lost, aiReplies, outSent, received, demos: s.demos, attention: s.attention, drafts: s.drafts },
@@ -65,6 +59,6 @@ export const GET = authed(async () => {
     systems: s.systems,
     sending: { sentToday: s.sentToday, limit: s.dailyLimit, on: s.sendingOn, queued: s.queued },
     ai: { state: s.ai.state, message: s.ai.message, budget: s.ai.budgetUsd, spent: Math.round(s.ai.spentUsd * 10000) / 10000 },
-    costs: await costSummary(),
+    costs,
   };
 });

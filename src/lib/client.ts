@@ -22,14 +22,31 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   return json as T;
 }
 
+/**
+ * Last response per GET path, kept in memory for this browser tab. Opening a page again shows
+ * these numbers at once while fresh ones load in the background (stale-while-revalidate).
+ */
+const cache = new Map<string, unknown>();
+/** Forget cached responses (on sign-out, so the next person never sees them). */
+export const clearApiCache = () => cache.clear();
+
 export function useApi<T>(path: string | null) {
-  const [data, setData] = useState<T | null>(null);
+  const [data, setDataState] = useState<T | null>(() => (path ? ((cache.get(path) as T | undefined) ?? null) : null));
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(Boolean(path));
+  const [loading, setLoading] = useState(Boolean(path) && !(path && cache.has(path)));
+  const setData = useCallback((v: T | null | ((prev: T | null) => T | null)) => {
+    setDataState((prev) => {
+      const next = typeof v === "function" ? (v as (p: T | null) => T | null)(prev) : v;
+      if (path) { if (next === null) cache.delete(path); else cache.set(path, next); }
+      return next;
+    });
+  }, [path]);
   const load = useCallback(async (p: string) => {
     setLoading(true);
     try {
-      setData(await api<T>(p));
+      const d = await api<T>(p);
+      cache.set(p, d);
+      setDataState(d);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -40,7 +57,9 @@ export function useApi<T>(path: string | null) {
   useEffect(() => {
     if (!path) return;
     let live = true;
-    api<T>(path).then((d) => { if (live) { setData(d); setError(null); } }).catch((e) => { if (live) setError(e instanceof Error ? e.message : String(e)); }).finally(() => { if (live) setLoading(false); });
+    // Show what we had for this path (if anything) straight away, then refresh it.
+    if (cache.has(path)) setDataState(cache.get(path) as T);
+    api<T>(path).then((d) => { cache.set(path, d); if (live) { setDataState(d); setError(null); } }).catch((e) => { if (live) setError(e instanceof Error ? e.message : String(e)); }).finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
   }, [path]);
   const reload = useCallback(() => (path ? load(path) : Promise.resolve()), [path, load]);

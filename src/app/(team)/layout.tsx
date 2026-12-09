@@ -6,6 +6,7 @@ import { Bot, Clapperboard, LayoutGrid, Loader2, LogOut, Menu, Radar, Search, Se
 import { RobotHead } from "robot-heads";
 import { ASSISTANT, AssistantDock, dockStore, useAiStatus } from "@/components/assistant";
 import { ToastProvider, cx } from "@/components/ui";
+import { clearApiCache } from "@/lib/client";
 
 type Me = { user: { name: string; email: string } | null; setupNeeded: boolean };
 type Counts = Record<string, number>;
@@ -46,7 +47,7 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
   }, [router]);
   useEffect(() => {
     let live = true;
-    fetch("/api/leads").then((r) => (r.ok ? r.json() : null)).then((d: { counts?: Counts } | null) => { if (live && d?.counts) setCounts(d.counts); }).catch(() => null);
+    fetch("/api/leads/counts").then((r) => (r.ok ? r.json() : null)).then((d: { counts?: Counts } | null) => { if (live && d?.counts) setCounts(d.counts); }).catch(() => null);
     return () => { live = false; };
   }, [path]);
 
@@ -54,6 +55,7 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
 
   const logout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
+    clearApiCache();
     router.replace("/login");
   };
   const sky = path.startsWith("/overview");

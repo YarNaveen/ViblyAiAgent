@@ -1,0 +1,24 @@
+# Sample websites (made with Vibly)
+
+7 static websites, exported from the Vibly project with `node scripts/build-samples.mjs`.
+Re-run that command after changing the sites to refresh this folder.
+
+| Page | URL path |
+|---|---|
+| Gallery of all sites | `/sample-websites/` |
+| Nestwell Interiors | `/sample-websites/home-interiors/` |
+| Oak & Ember | `/sample-websites/furniture/` |
+| Sunrise Family Clinic | `/sample-websites/health-clinic/` |
+| Aarav Mehta | `/sample-websites/portfolio/` |
+| Saffron Table | `/sample-websites/restaurant/` |
+| Brew & Bloom | `/sample-websites/cafe/` |
+| Vastra Studio | `/sample-websites/fashion/` |
+
+**The folder must be served at `/sample-websites/`** (the pages load their scripts from that path):
+
+- Inside a Next.js app: copy this folder into its `public/` folder, then open `http://localhost:<port>/sample-websites/`.
+- Quick preview: from the folder *above* this one run `npx serve .` and open `http://localhost:3000/sample-websites/`.
+- Opening `index.html` directly from disk (file://) will not work.
+
+The "Make mine" button on each site opens the live contact page: https://yarnaveen.github.io/Vibly/contact/
+Photos load from Pexels (internet needed); videos are in `videos/`.

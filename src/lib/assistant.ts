@@ -1,7 +1,7 @@
 import type { User } from "./auth";
 import { requestApproval } from "./approvals";
 import { can } from "./rbac";
-import { all, count } from "./db";
+import { all, get } from "./db";
 import { env } from "./config";
 import { createJob, listJobs, setJobStatus, TARGET_CATEGORIES } from "./discovery";
 import { llmAvailable, structured, type ChatTurn } from "./llm";
@@ -24,40 +24,54 @@ import { ASSISTANT_NAME } from "./config";
 export type Card = { title: string; lines: string[]; href?: string; tone?: "ok" | "warn" | "info" };
 export type Reply = { reply: string; speak: string; cards?: Card[]; actions?: { label: string; href?: string; say?: string }[] };
 
-const n = (sql: string, ...args: (string | number)[]) => count(sql, ...args);
 const plural = (k: number, one: string, many = one + "s") => `${k} ${k === 1 ? one : many}`;
 const first = (u: User) => (u.name || u.email).split(/[\s@]/)[0];
 
 /* --------------------------------- Status --------------------------------- */
 
 export async function snapshot() {
-  await recoverResearch();
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const since = today.toISOString();
-  const jobs = await listJobs();
-  const [ai, sendingOn, queued] = await Promise.all([aiStatus(), sendingEnabled(), queuedCount()]);
+  const [, jobs, ai, sendingOn, queued] = await Promise.all([recoverResearch(), listJobs(), aiStatus(), sendingEnabled(), queuedCount()]);
   const source = discoverySource();
-  const c = await Promise.all([
-    n("SELECT COUNT(*) n FROM leads"),
-    n("SELECT COUNT(*) n FROM leads WHERE created_at >= ?", since),
-    n("SELECT COUNT(*) n FROM leads WHERE status = 'new'"),
-    n("SELECT COUNT(*) n FROM leads WHERE status = 'new' AND research_status = 'none'"),
-    n("SELECT COUNT(*) n FROM leads WHERE research_status = 'done'"),
-    n("SELECT COUNT(*) n FROM leads WHERE research_status IN ('queued','running')"),
-    n("SELECT COUNT(DISTINCT lead_id) n FROM lead_messages WHERE status = 'draft' AND direction = 'out' AND needs_human = 0"),
-    n("SELECT COUNT(DISTINCT lead_id) n FROM lead_messages WHERE needs_human = 1 AND status = 'draft'"),
-    n("SELECT COUNT(*) n FROM leads WHERE status = 'contacted'"),
-    n("SELECT COUNT(*) n FROM leads WHERE status = 'replied'"),
-    n("SELECT COUNT(*) n FROM leads WHERE status = 'interested'"),
-    n("SELECT COUNT(*) n FROM leads WHERE status = 'onboarded'"),
-    n("SELECT COUNT(*) n FROM demo_media"),
+  // The database may be far from the server, so every round trip counts: one query per table
+  // (conditional sums) instead of one query per number.
+  const sum = (cond: string) => `SUM(CASE WHEN ${cond} THEN 1 ELSE 0 END)`;
+  const [L, M, X, sent] = await Promise.all([
+    get<Record<string, number | string | null>>(`SELECT COUNT(*) total,
+      ${sum("created_at >= ?")} new_today,
+      ${sum("status = 'new'")} fresh,
+      ${sum("status = 'new' AND research_status = 'none'")} unresearched,
+      ${sum("research_status = 'done'")} researched,
+      ${sum("research_status IN ('queued','running')")} researching,
+      ${sum("status = 'contacted'")} contacted,
+      ${sum("status = 'replied'")} replied,
+      ${sum("status = 'interested'")} interested,
+      ${sum("status = 'onboarded'")} onboarded,
+      ${sum("status IN ('contacted','replied','interested','onboarded','not_interested','unsubscribed')")} reached,
+      ${sum("status IN ('replied','interested','onboarded','not_interested')")} answered,
+      ${sum("email != ''")} with_email,
+      ${sum("status IN ('not_interested','unsubscribed')")} lost
+      FROM leads`, since),
+    get<Record<string, number | string | null>>(`SELECT
+      COUNT(DISTINCT CASE WHEN status = 'draft' AND direction = 'out' AND needs_human = 0 THEN lead_id END) drafts,
+      COUNT(DISTINCT CASE WHEN needs_human = 1 AND status = 'draft' THEN lead_id END) attention,
+      ${sum("author = 'ai-reply' AND status = 'sent'")} ai_replies,
+      ${sum("direction = 'out' AND status = 'sent'")} out_sent,
+      ${sum("direction = 'in'")} received
+      FROM lead_messages`),
+    get<Record<string, number | string | null>>("SELECT (SELECT COUNT(*) FROM demo_media) demos, (SELECT COUNT(*) FROM approvals WHERE status = 'pending') approvals"),
     sentToday(),
-    n("SELECT COUNT(*) n FROM approvals WHERE status = 'pending'"),
   ]);
+  const v = (r: Record<string, number | string | null> | undefined, k: string) => Number(r?.[k] ?? 0) || 0;
   return {
-    businesses: c[0], newToday: c[1], fresh: c[2], unresearched: c[3], researched: c[4], researching: c[5], drafts: c[6], attention: c[7],
-    contacted: c[8], replied: c[9], interested: c[10], onboarded: c[11], demos: c[12], sentToday: c[13], approvals: c[14], queued,
+    businesses: v(L, "total"), newToday: v(L, "new_today"), fresh: v(L, "fresh"), unresearched: v(L, "unresearched"), researched: v(L, "researched"),
+    researching: v(L, "researching"), drafts: v(M, "drafts"), attention: v(M, "attention"),
+    contacted: v(L, "contacted"), replied: v(L, "replied"), interested: v(L, "interested"), onboarded: v(L, "onboarded"),
+    demos: v(X, "demos"), sentToday: sent, approvals: v(X, "approvals"), queued,
+    reached: v(L, "reached"), answered: v(L, "answered"), withEmail: v(L, "with_email"), lost: v(L, "lost"),
+    aiReplies: v(M, "ai_replies"), outSent: v(M, "out_sent"), received: v(M, "received"),
     dailyLimit: env.outreachDailyLimit,
     jobsRunning: jobs.filter((j) => j.status === "running"),
     jobsPaused: jobs.filter((j) => j.status === "paused"),

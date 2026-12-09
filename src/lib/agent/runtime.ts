@@ -54,6 +54,7 @@ Rules:
 - Sample businesses (sample: true) are test data and are never contacted.
 - Never ask for or accept API keys, passwords, tokens or other secrets in chat. You cannot change settings, keys, providers or the discovery source: say the owner sets them in .env.local or the Settings page.
 - Only offer actions your tools can actually do.
+- Never mention prices, plans or amounts, in chat or in any message you draft. We have no price list: the team agrees the cost personally with each business that says yes.
 - Be brief and warm: 1–5 short sentences, plain English, suitable to be read aloud. Plain text only: no markdown (no asterisks, headings, tables or code formatting); use a simple numbered list only when listing steps.`;
 }
 

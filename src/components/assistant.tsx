@@ -344,7 +344,7 @@ export function AssistantChat({ initial = [], suggestions = [], onState, classNa
 
   return (
     <div className={cx("flex min-h-0 flex-col", className)}>
-      <div className="no-scrollbar min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+      <div className="scrollbar-thin min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-1">
         {loadingHistory && <p className="text-center text-[12px] text-muted">Loading this chat…</p>}
         {msgs.map((m, i) => (
           <div key={i} className={cx("max-w-[92%]", m.role === "user" ? "ml-auto" : "")}>

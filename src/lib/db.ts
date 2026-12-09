@@ -158,8 +158,10 @@ export function toPostgres(sql: string) {
 function postgresDriver(url: string): Driver {
   const num = (x: string) => (x == null ? x : Number(x));
   const sql = postgres(url, {
-    max: Number(process.env.DATABASE_POOL || 4),
-    idle_timeout: 30,
+    max: Number(process.env.DATABASE_POOL || 6), // pages run several small queries at once; Supabase's free pooler allows 15 in total (local + Render)
+    // Opening a connection to a far-away database takes seconds (TLS); a query on an open one
+    // ~0.2 s. Keep connections open between clicks instead of closing them after 30 s.
+    idle_timeout: 600,
     connect_timeout: 20,
     ssl: /localhost|127\.0\.0\.1/.test(url) ? false : "require",
     prepare: false, // works through Supabase's poolers in both session and transaction mode

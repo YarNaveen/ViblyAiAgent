@@ -1,0 +1,18 @@
+import { authed } from "@/lib/api";
+import { all, count } from "@/lib/db";
+import { LEAD_STATUSES } from "@/lib/outreach";
+
+/**
+ * Vendor counts per pipeline stage, for the sidebar. Two small queries, so it stays fast when the
+ * sidebar refreshes on every page change (the full /api/leads list is much heavier).
+ */
+export const GET = authed(async () => {
+  const [rows, attention] = await Promise.all([
+    all<{ status: string; n: number }>("SELECT status, COUNT(*) n FROM leads GROUP BY status"),
+    count("SELECT COUNT(DISTINCT lead_id) n FROM lead_messages WHERE needs_human = 1 AND status = 'draft'"),
+  ]);
+  const counts: Record<string, number> = Object.fromEntries(LEAD_STATUSES.map((s) => [s, 0]));
+  for (const r of rows) counts[r.status] = Number(r.n);
+  const all_ = Object.values(counts).reduce((a, n) => a + n, 0);
+  return { counts: { ...counts, attention, all: all_ } };
+});

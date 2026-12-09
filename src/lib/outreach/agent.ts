@@ -1,4 +1,4 @@
-import { env, PLANS } from "../config";
+import { env } from "../config";
 import { llmAvailable, structured, type ChatTurn } from "../llm";
 
 /**
@@ -25,13 +25,13 @@ const SERVICES = `What we offer (${env.outreachCompany}):
 - A one-page business website (menu/products, photos, map, WhatsApp and call buttons).
 - Captions, a monthly content calendar and social media scheduling.
 Every piece is approved by the business owner before it is published.
-Plans: ${PLANS.map((p) => `${p.name} ₹${p.priceInr} ${p.period} (${p.features.join(", ")})`).join("; ")}; fully managed marketing: custom quote.
-New customers can start small with one campaign.`;
+Pricing: there is no fixed price list. If the business is interested, our team talks with them personally and agrees the cost for their needs.`;
 
 const RULES = `Rules you must follow:
 - You are "Mitra", an AI assistant for ${env.outreachCompany}. Never pretend to be a human. A person on the team reads every conversation.
 - Use only the facts given. Never invent reviews, numbers, results, awards, past clients, discounts or deadlines. No guarantees of sales or followers.
 - Be warm, brief and respectful. Indian small-business owners are busy: short sentences, plain English, no jargon, no pressure tactics, no false urgency.
+- Never mention any price, amount, rupee figure, plan cost or discount. If asked about cost, say our team will discuss it with them personally and ask if they'd like a call.
 - Never ask for passwords, OTPs, bank or card details.
 - Do not add a signature, footer or unsubscribe text: the system adds those.`;
 
@@ -123,6 +123,6 @@ function demoDecide(text: string, joinLink: string): ReplyDecision {
   if (/\b(yes|interested|ok|okay|sure|go ahead|start|haan|avunu)\b/.test(t))
     return { intent: "interested", needs_human: false, reason: "Said yes", reply: `Wonderful, thank you! Please share your business details and products here, and our team will prepare your first posters and video for your approval:\n${joinLink}` };
   if (/price|cost|how much|charges|rate/.test(t))
-    return { intent: "question", needs_human: false, reason: "Asked about price", reply: `Our plans start at ₹${PLANS[0].priceInr} per campaign (${PLANS[0].features.join(", ")}). Monthly plans start at ₹${PLANS[1].priceInr}. Would you like to start?` };
+    return { intent: "question", needs_human: true, reason: "Asked about price: discuss personally", reply: "Thank you for asking! The cost depends on what you need, so our team will discuss it with you personally. Would you like us to call you?" };
   return { intent: "unclear", needs_human: true, reason: "Could not understand the message", reply: "" };
 }

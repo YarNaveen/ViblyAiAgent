@@ -43,7 +43,7 @@ export async function requestResearch(leadIds: string[], userId: string) {
   return { queued };
 }
 
-const g = globalThis as unknown as { __researchRunning?: number; __researchKicking?: boolean };
+const g = globalThis as unknown as { __researchRunning?: number; __researchKicking?: boolean; __researchRecovered?: boolean };
 const CONCURRENCY = 2;
 
 /** Starts queued research up to the concurrency limit. Safe to call often. */
@@ -67,7 +67,14 @@ export async function kickResearch() {
 }
 
 /** After a restart, reports stuck in "running" are re-queued. */
+/**
+ * After a restart, reports left "running" were interrupted: queue them again. This only needs to
+ * happen once per server process (the background worker keeps research moving after that), so
+ * later calls just nudge the queue without waiting, keeping page loads fast.
+ */
 export async function recoverResearch() {
+  if (g.__researchRecovered) { void kickResearch().catch(() => undefined); return; }
+  g.__researchRecovered = true;
   if (!g.__researchRunning) for (const r of await all<{ id: string }>("SELECT id FROM research_reports WHERE status = 'running'")) await update("research_reports", r.id, { status: "queued" });
   await kickResearch();
 }

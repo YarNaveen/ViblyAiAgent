@@ -81,6 +81,19 @@ async function checkGroq(now: string): Promise<Health[]> {
 }
 
 async function checkEmail(now: string): Promise<Health> {
+  if (env.brevoKey) {
+    const b = { key: "email", label: "Email (Brevo, free)", checkedAt: now };
+    const test = env.testMode ? ` Test mode: every email goes to ${env.testEmail || "(OUTREACH_TEST_EMAIL not set)"}.` : "";
+    try {
+      // Reads the account only (no email is sent).
+      const r = await timed(fetch("https://api.brevo.com/v3/account", { headers: { "api-key": env.brevoKey, accept: "application/json" } }));
+      if (!r.ok) return { ...b, state: "error", detail: r.status === 401 ? "Brevo rejected the API key (check BREVO_API_KEY)" : `Brevo answered HTTP ${r.status}` };
+      const from = env.outreachFrom || env.smtpUser;
+      return { ...b, state: from ? "ok" : "warn", detail: from ? `Ready to send as ${from} (300 a day free; the sender must be verified in Brevo)${(await sendingEnabled()) ? "" : " (sending switch is off)"}.${test}` : "Set OUTREACH_FROM to the sender address you verified in Brevo" };
+    } catch (e) {
+      return { ...b, state: "error", detail: `Brevo: ${msg(e)}` };
+    }
+  }
   if (env.smtpUser) {
     const g = { key: "email", label: "Email (Gmail, free)", checkedAt: now };
     const test = env.testMode ? ` Test mode: every email goes to ${env.testEmail || "(OUTREACH_TEST_EMAIL not set)"}.` : "";

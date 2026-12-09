@@ -32,6 +32,8 @@ export const env = {
   smtpHost: process.env.SMTP_HOST || "smtp.gmail.com",
   smtpPort: num(process.env.SMTP_PORT, 465),
   smtpUser: process.env.SMTP_USER || "",
+  /** Brevo (free, 300 emails/day) sends over HTTPS, so it works where mail ports are blocked (e.g. Render's free plan). */
+  brevoKey: process.env.BREVO_API_KEY || "",
   smtpPass: (process.env.SMTP_PASS || "").replace(/\s+/g, ""),
   /**
    * Test mode: every outgoing email goes to OUTREACH_TEST_EMAIL and every WhatsApp link opens

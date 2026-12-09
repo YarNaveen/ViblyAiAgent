@@ -66,3 +66,15 @@ describe("model fallback", () => {
     await expect(tryModels(["a", "b"], async () => { throw new Error("bad request"); })).rejects.toThrow("bad request");
   });
 });
+
+describe("email route", () => {
+  const saved = { ...env };
+  afterEach(() => Object.assign(env, saved));
+  it("prefers Brevo, then Gmail", async () => {
+    const { emailRoute } = await import("../src/lib/channels");
+    Object.assign(env, { brevoKey: "k", outreachFrom: "Vibly <a@example.com>", smtpUser: "a@example.com", smtpPass: "p" });
+    expect(emailRoute()).toBe("Brevo");
+    Object.assign(env, { brevoKey: "" });
+    expect(emailRoute()).toBe("Gmail");
+  });
+});

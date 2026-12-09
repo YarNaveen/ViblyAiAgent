@@ -13,7 +13,33 @@ export type SendResult = { ok: true; id: string } | { ok: false; held?: boolean;
 
 export const smtpConfigured = () => Boolean(env.smtpUser && env.smtpPass);
 /** With SMTP_USER set, Gmail is the email route and needs its app password; Resend is not used. */
-export const emailConfigured = () => (env.smtpUser ? smtpConfigured() : Boolean(env.resendKey && env.outreachFrom));
+export const brevoConfigured = () => Boolean(env.brevoKey && (env.outreachFrom || env.smtpUser));
+/** Brevo first (HTTPS, works on hosts that block mail ports), then Gmail SMTP, then Resend. */
+export const emailConfigured = () => brevoConfigured() || (env.smtpUser ? smtpConfigured() : Boolean(env.resendKey && env.outreachFrom));
+export const emailRoute = () => (brevoConfigured() ? "Brevo" : smtpConfigured() ? "Gmail" : emailConfigured() ? "Resend" : "");
+
+/** "Name <a@b.c>" or "a@b.c" → Brevo's { name, email }. */
+function sender(from: string) {
+  const m = from.match(/^\s*(.*?)\s*<([^>]+)>\s*$/);
+  return m ? { name: m[1] || env.outreachCompany, email: m[2] } : { name: env.outreachCompany, email: from.trim() };
+}
+
+async function sendBrevo(m: { to: string; subject: string; text: string; html: string; oneClick?: string; replyTo?: string }): Promise<SendResult> {
+  const reply = m.replyTo || env.outreachReplyTo;
+  const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: { "api-key": env.brevoKey, "Content-Type": "application/json", accept: "application/json" },
+    body: JSON.stringify({
+      sender: sender(env.outreachFrom || env.smtpUser), to: [{ email: m.to }], subject: m.subject, textContent: m.text, htmlContent: m.html,
+      ...(reply ? { replyTo: { email: reply } } : {}),
+      ...(m.oneClick ? { headers: { "List-Unsubscribe": `<${m.oneClick}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } } : {}),
+    }),
+    signal: AbortSignal.timeout(20000),
+  });
+  const json = (await res.json().catch(() => ({}))) as { messageId?: string; message?: string };
+  if (res.ok && json.messageId) await recordCost("brevo", "emails", 1, 0, { ref: json.messageId });
+  return res.ok && json.messageId ? { ok: true, id: json.messageId } : { ok: false, error: json.message ? `Brevo: ${json.message}` : `Brevo error ${res.status}` };
+}
 
 /** In test mode the real recipient is replaced by the test address (and named in the subject). */
 export function testRoute(to: string, subject: string) {
@@ -41,10 +67,11 @@ async function sendSmtp(m: { to: string; subject: string; text: string; html: st
 }
 
 export async function sendEmail(input: { to: string; subject: string; text: string; html: string; oneClick?: string; replyTo?: string }): Promise<SendResult> {
-  if (!emailConfigured()) return { ok: false, held: true, error: "Email not set up (add SMTP_USER and SMTP_PASS for free Gmail sending)" };
+  if (!emailConfigured()) return { ok: false, held: true, error: "Email not set up (add BREVO_API_KEY, or SMTP_USER and SMTP_PASS for Gmail)" };
   const routed = testRoute(input.to, input.subject);
   if (!routed) return { ok: false, held: true, error: "Test mode is on but OUTREACH_TEST_EMAIL is empty" };
   const m = { ...input, ...routed };
+  if (brevoConfigured()) return sendBrevo(m);
   if (smtpConfigured()) return sendSmtp(m);
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",

@@ -41,6 +41,9 @@ services:
         sync: false
       - key: GROQ_API_KEY
         sync: false
+      # Free email over HTTPS (Render's free plan blocks Gmail's mail ports): brevo.com API key.
+      - key: BREVO_API_KEY
+        sync: false
       - key: SMTP_USER
         sync: false
       - key: SMTP_PASS

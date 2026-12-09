@@ -76,6 +76,8 @@ function Leads() {
   const d = useApi<Data>(`/api/leads?status=${tab}&q=${encodeURIComponent(q)}${job ? `&job=${job}` : ""}`);
   const [find, setFind] = useState({ query: "", location: "", limit: "20" });
   const [busy, setBusy] = useState<string | null>(null);
+  /** Bumped after bulk Write/Send so the open vendor panel reloads and shows the new draft or status. */
+  const [panelVersion, setPanelVersion] = useState(0);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<string | null>(null);
   const [finding, setFinding] = useState(false);
@@ -129,6 +131,7 @@ function Leads() {
       toast(`${r.drafted} messages written. Review them, then approve.${r.errors.length ? ` ${r.errors.length} failed.` : ""}`, r.errors.length ? "error" : "ok");
       setTab("drafted");
       void d.reload();
+      setPanelVersion((v) => v + 1);
     } catch (err) {
       toast(err instanceof Error ? err.message : "Couldn't write messages", "error");
     } finally {
@@ -142,6 +145,7 @@ function Leads() {
       toast(r.note || `${r.sent} sent${r.held ? `, ${r.held} approved and held` : ""}${r.waiting ? `, ${r.waiting} waiting for tomorrow's limit` : ""}${r.failed ? `, ${r.failed} failed` : ""}`, r.failed ? "error" : "ok");
       setSel(new Set());
       void d.reload();
+      setPanelVersion((v) => v + 1);
     } catch (err) {
       toast(err instanceof Error ? err.message : "Couldn't send", "error");
     } finally {
@@ -262,7 +266,7 @@ function Leads() {
         </div>
 
         <div className={cx("page-in hidden min-h-0 overflow-y-auto p-4 lg:block", SURFACE)}>
-          {current ? <LeadDrawer key={current} inline id={current} onClose={() => setOpen(null)} onChanged={() => void d.reload()} emailOn={Boolean(cfg?.email)} /> : (
+          {current ? <LeadDrawer key={`${current}-${panelVersion}`} inline id={current} onClose={() => setOpen(null)} onChanged={() => void d.reload()} emailOn={Boolean(cfg?.email)} /> : (
             <div className="grid h-full place-items-center text-center">
               <div><RobotHead state="sleeping" size={90} /><p className="mt-3 font-medium">Pick a vendor</p><p className="text-[13px] text-muted">Their details, research and messages show here.</p></div>
             </div>
@@ -270,7 +274,7 @@ function Leads() {
         </div>
       </div>
 
-      {!wide && open && <LeadDrawer id={open} onClose={() => setOpen(null)} onChanged={() => void d.reload()} emailOn={Boolean(cfg?.email)} />}
+      {!wide && open && <LeadDrawer key={`${open}-${panelVersion}`} id={open} onClose={() => setOpen(null)} onChanged={() => void d.reload()} emailOn={Boolean(cfg?.email)} />}
     </div>
   );
 }

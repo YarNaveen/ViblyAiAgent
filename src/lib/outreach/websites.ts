@@ -1,7 +1,8 @@
 import { WORK } from "@/content/work";
 
 /**
- * The 7 sample websites Vibly built (served publicly at /work/<slug>). Each outreach message
+ * The 7 sample websites Vibly built (static copies in public/sample-websites, served at
+ * /sample-websites/<slug>/). Each outreach message
  * links the one closest to the business's category, plus two others, so they see real work.
  */
 const MATCH: [RegExp, string][] = [
@@ -15,16 +16,17 @@ const MATCH: [RegExp, string][] = [
 ];
 
 /**
- * Where the sample websites open for the person receiving the message. A localhost address only
- * works on this computer, so then the public preview (GitHub Pages) is used instead.
- * WEBSITES_BASE_URL overrides both.
+ * Where the sample websites open for the person receiving the message: GitHub Pages by default,
+ * because it is always awake (the free Render server sleeps and takes up to a minute to wake),
+ * and a localhost address would only work on this computer. WEBSITES_BASE_URL overrides it.
  */
 export const PUBLIC_WEBSITES = "https://yarnaveen.github.io/ViblyAiAgent";
-export function siteBase(base: string) {
+export function siteBase(_base?: string) {
   const set = (process.env.WEBSITES_BASE_URL || "").trim().replace(/\/$/, "");
-  if (set) return set;
-  return /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(base) ? PUBLIC_WEBSITES : base;
+  return set || PUBLIC_WEBSITES;
 }
+/** Public address of one sample website. */
+export const websiteUrl = (slug: string, base?: string) => `${siteBase(base)}/sample-websites/${slug}/`;
 
 export function websiteFor(category: string) {
   const slug = MATCH.find(([re]) => re.test(category || ""))?.[1] || "portfolio";
@@ -35,7 +37,7 @@ export function websiteFor(category: string) {
 export function websiteLinks(category: string, base: string, n = 3) {
   const first = websiteFor(category);
   const rest = WORK.filter((w) => w.slug !== first.slug);
-  return [first, ...rest].slice(0, n).map((w) => ({ name: w.name, label: w.label, url: `${siteBase(base)}/work/${w.slug}/` }));
+  return [first, ...rest].slice(0, n).map((w) => ({ name: w.name, label: w.label, url: websiteUrl(w.slug, base) }));
 }
 
 /** The plain-text block added to messages. */
@@ -49,6 +51,6 @@ export function fillLinks(body: string, l: { token: string; category: string }, 
   const sample = `${base}/s/${l.token}`;
   const block = websitesBlock(l.category, base);
   let out = body.replaceAll("{{SAMPLE_LINK}}", sample);
-  out = out.includes("{{WEBSITES}}") ? out.replaceAll("{{WEBSITES}}", block) : out.includes("/work/") ? out : `${out}\n\n${block}`;
+  out = out.includes("{{WEBSITES}}") ? out.replaceAll("{{WEBSITES}}", block) : /\/(work|sample-websites)\//.test(out) ? out : `${out}\n\n${block}`;
   return out;
 }

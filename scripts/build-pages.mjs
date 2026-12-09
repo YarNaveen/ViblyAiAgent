@@ -60,6 +60,22 @@ execSync("npx next build", {
 
 const out = path.join(dir, "out");
 fs.writeFileSync(path.join(out, ".nojekyll"), "");
+
+// The 7 sample websites (public/sample-websites) were exported to live at /sample-websites/. On
+// Pages everything sits under the repo path, so point their scripts, styles and links there.
+const samples = path.join(out, "sample-websites");
+if (base && fs.existsSync(samples)) {
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+  let changed = 0;
+  for (const f of walk(samples)) {
+    if (!/\.(html|txt|js|css|json|svg)$/i.test(f)) continue;
+    const text = fs.readFileSync(f, "utf8");
+    // Only bare "/sample-websites" (not already prefixed, not inside another URL path).
+    const next = text.replace(/(?<![\w./-])\/sample-websites(?=[/"'`\s)?#]|$)/g, `${base}/sample-websites`);
+    if (next !== text) { fs.writeFileSync(f, next); changed++; }
+  }
+  console.log(`Sample websites: re-based ${changed} files to ${base}/sample-websites/`);
+}
 // GitHub Pages shows 404.html for unknown paths: send visitors to the app.
 fs.writeFileSync(path.join(out, "404.html"), `<!doctype html><meta charset="utf-8"><title>Vibly</title><script>location.replace(${JSON.stringify(base + "/")});</script>`);
 if (!inPlace) {

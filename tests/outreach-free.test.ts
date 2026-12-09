@@ -15,16 +15,16 @@ describe("sample website links", () => {
   it("links the match first, then two others", () => {
     const l = websiteLinks("Cafe", "https://x.test");
     expect(l).toHaveLength(3);
-    expect(l[0].url).toBe("https://x.test/work/cafe/");
+    expect(l[0].url).toBe("https://yarnaveen.github.io/ViblyAiAgent/sample-websites/cafe/");
     expect(new Set(l.map((x) => x.url)).size).toBe(3);
   });
-  it("uses the public preview when running on localhost", () => {
-    expect(websiteLinks("Cafe", "http://localhost:3100")[0].url).toBe("https://yarnaveen.github.io/ViblyAiAgent/work/cafe/");
+  it("always links the always-awake public copy, wherever the app runs", () => {
+    expect(websiteLinks("Cafe", "http://localhost:3100")[0].url).toBe("https://yarnaveen.github.io/ViblyAiAgent/sample-websites/cafe/");
   });
   it("fills the sample link and adds the websites once", () => {
     const out = fillLinks("Hi\n{{SAMPLE_LINK}}", { token: "abc", category: "Restaurant" }, "https://x.test");
     expect(out).toContain("https://x.test/s/abc");
-    expect(out).toContain("https://x.test/work/restaurant");
+    expect(out).toContain("https://yarnaveen.github.io/ViblyAiAgent/sample-websites/restaurant/");
     expect(fillLinks(out, { token: "abc", category: "Restaurant" }, "https://x.test")).toBe(out);
   });
 });

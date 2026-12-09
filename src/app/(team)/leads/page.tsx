@@ -322,7 +322,7 @@ function LeadDrawer({ id, onClose, onChanged, emailOn, inline }: { id: string; o
   const sites = d.data?.links.websites || "";
   const withLink = (t: string) => {
     const s = t.replaceAll("{{SAMPLE_LINK}}", d.data?.links.sample || "");
-    return !sites ? s : s.includes("{{WEBSITES}}") ? s.replaceAll("{{WEBSITES}}", sites) : s.includes("/work/") ? s : `${s}\n\n${sites}`;
+    return !sites ? s : s.includes("{{WEBSITES}}") ? s.replaceAll("{{WEBSITES}}", sites) : /\/(work|sample-websites)\//.test(s) ? s : `${s}\n\n${sites}`;
   };
   const waNum = d.data?.links.waTo || "";
   const wa = waNum ? `https://wa.me/${waNum}?text=${encodeURIComponent(withLink(draft?.body || ""))}` : "";

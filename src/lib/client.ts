@@ -58,7 +58,7 @@ export function useApi<T>(path: string | null) {
     if (!path) return;
     let live = true;
     // Show what we had for this path (if anything) straight away, then refresh it.
-    if (cache.has(path)) setDataState(cache.get(path) as T);
+    if (cache.has(path)) queueMicrotask(() => { if (live) setDataState(cache.get(path) as T); });
     api<T>(path).then((d) => { cache.set(path, d); if (live) { setDataState(d); setError(null); } }).catch((e) => { if (live) setError(e instanceof Error ? e.message : String(e)); }).finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
   }, [path]);

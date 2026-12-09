@@ -13,6 +13,8 @@ const eslintConfig = defineConfig([
     "out-pages/**",
     "build/**",
     "next-env.d.ts",
+    // Built static copies of the sample websites (minified bundles), not our source.
+    "public/**",
   ]),
 ]);
 

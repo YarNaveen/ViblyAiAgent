@@ -78,3 +78,16 @@ describe("email route", () => {
     expect(emailRoute()).toBe("Gmail");
   });
 });
+
+import { stripPrices } from "@/lib/outreach/prices";
+describe("no prices in outreach", () => {
+  it("removes price sentences and keeps the rest", () => {
+    const out = stripPrices("Hello Team,\n\nSee your sample: https://x.test/s/abc\n\nPlans start at ₹499. Would you like to see your free samples?\n\nThanks");
+    expect(out).not.toMatch(/₹|Plans start/);
+    expect(out).toContain("Would you like to see your free samples?");
+    expect(out).toContain("https://x.test/s/abc");
+  });
+  it("leaves normal text alone", () => {
+    expect(stripPrices("We build websites for cafes.")).toBe("We build websites for cafes.");
+  });
+});

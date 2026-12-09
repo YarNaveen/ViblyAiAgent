@@ -6,15 +6,18 @@ import {
   AlertTriangle, Check, ChevronDown, FileSearch, Plus, Radar, ExternalLink, Globe, Mail, MapPin, MessageCircle, Phone, Search, Send, Sparkles, Star, Target, Trash2, UserCheck, X,
 } from "lucide-react";
 import { api, timeAgo, useApi } from "@/lib/client";
+import { stripPrices } from "@/lib/outreach/prices";
 import { RobotHead } from "robot-heads";
 import { Badge, Button, Input, Modal, PageHeader, Popover, SURFACE, Select, Textarea, cx, useToast } from "@/components/ui";
 import { GRADIENTS, StatCard, StatRow, type Tone } from "@/components/kpi";
 
-type Draft = { id: string; subject: string; body: string; channel: "email" | "manual"; needs_human: number } | null;
+type Draft = { id: string; subject: string; body: string; channel: "email" | "manual" | "whatsapp"; needs_human: number } | null;
 type LeadRow = {
   id: string; name: string; category: string; area: string; address: string; phone: string; email: string; website: string; maps_url: string;
   rating: number | null; reviews: number | null; gaps: string[]; score: number; status: string; demo: number; notes: string; token: string;
   last_contact_at: string | null; updated_at: string; research_status: string; source: string; job_id: string | null; description: string; draft: Draft; last: { direction: string; body: string; created_at: string } | null;
+  /** WhatsApp number to open (the test number in test mode) and the draft with links filled in. */
+  wa: string; waText: string;
 };
 type Data = {
   leads: LeadRow[]; counts: Record<string, number>;
@@ -86,7 +89,13 @@ function Leads() {
   const leads = d.data?.leads || [];
   const chosen = leads.filter((l) => sel.has(l.id));
   const canDraft = chosen.filter((l) => ["new", "drafted"].includes(l.status));
-  const canSend = chosen.filter((l) => l.draft && l.draft.channel === "email" && !l.draft.needs_human);
+  const canSend = chosen.filter((l) => l.email && l.draft && l.draft.channel === "email" && !l.draft.needs_human);
+  const canWa = chosen.filter((l) => l.wa && l.draft && l.waText && !l.draft.needs_human);
+  const needDraft = chosen.filter((l) => !l.draft && ["new", "drafted"].includes(l.status));
+  const withEmail = chosen.filter((l) => l.email).length;
+  const phoneOnly = chosen.filter((l) => !l.email && l.wa).length;
+  const noContact = chosen.length - withEmail - phoneOnly;
+  const [waQueue, setWaQueue] = useState<LeadRow[] | null>(null);
   const canResearch = chosen.filter((l) => !["queued", "running"].includes(l.research_status));
   const researching = leads.some((l) => ["queued", "running"].includes(l.research_status));
   const { reload } = d;
@@ -228,13 +237,20 @@ function Leads() {
         <div className={cx("page-in flex min-h-[360px] flex-col overflow-hidden", SURFACE)}>
           <div className="flex items-center gap-2 border-b border-line px-4 py-2 text-[12px] text-muted">
             <input type="checkbox" className="size-4 accent-[#2563eb]" checked={leads.length > 0 && chosen.length === leads.length} onChange={(e) => setSel(e.target.checked ? new Set(leads.map((l) => l.id)) : new Set())} aria-label="Select all" />
-            {chosen.length === 0 ? <span>{leads.length} vendors</span> : (
-              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-                <b className="font-semibold text-ink">{chosen.length} selected</b>
-                {canResearch.length > 0 && <Button size="sm" variant="secondary" className="h-7" loading={busy === "research"} icon={<FileSearch className="size-3.5" />} onClick={() => void research()}>Research</Button>}
-                {canDraft.length > 0 && <Button size="sm" variant="secondary" className="h-7" loading={busy === "draft"} icon={<Sparkles className="size-3.5" />} onClick={() => void draft()}>Write</Button>}
-                {canSend.length > 0 && <Button size="sm" className="h-7" loading={busy === "send"} icon={<Send className="size-3.5" />} onClick={() => void approve(canSend.map((l) => l.draft!.id))}>Send {canSend.length}</Button>}
-                <button onClick={() => setSel(new Set())} className="ml-auto grid size-7 place-items-center rounded-full hover:bg-slate-100" aria-label="Clear selection"><X className="size-3.5" /></button>
+            {chosen.length === 0 ? <span>{leads.length} vendors · tick businesses to write to many at once</span> : (
+              <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <span className="flex items-center gap-2">
+                  <b className="font-semibold text-ink">{chosen.length} selected</b>
+                  <span className="truncate text-[11.5px]">{withEmail} with email · {phoneOnly} WhatsApp only{noContact ? ` · ${noContact} no contact` : ""}</span>
+                  <button onClick={() => setSel(new Set())} className="ml-auto grid size-7 shrink-0 place-items-center rounded-full hover:bg-slate-100" aria-label="Clear selection"><X className="size-3.5" /></button>
+                </span>
+                <span className="flex flex-wrap items-center gap-1.5">
+                  {canDraft.length > 0 && <Button size="sm" variant="secondary" className="h-7" loading={busy === "draft"} icon={<Sparkles className="size-3.5" />} onClick={() => void draft()} title="AI writes a different message for each business, using its own name, type, area and what it is missing">{needDraft.length ? `1. Write ${canDraft.length} with AI` : `Rewrite ${canDraft.length} with AI`}</Button>}
+                  <Button size="sm" className="h-7" disabled={!canSend.length} loading={busy === "send"} icon={<Mail className="size-3.5" />} onClick={() => void approve(canSend.map((l) => l.draft!.id))} title={canSend.length ? "Send each business its own email" : "Write the messages first"}>Send {canSend.length} emails</Button>
+                  <Button size="sm" className="h-7 !bg-[#25d366] hover:!bg-[#1faa53]" disabled={!canWa.length} icon={<MessageCircle className="size-3.5" />} onClick={() => setWaQueue(canWa)} title={canWa.length ? "Open each WhatsApp chat with its message ready" : "Write the messages first"}>WhatsApp {canWa.length}</Button>
+                  {canResearch.length > 0 && <Button size="sm" variant="ghost" className="h-7" loading={busy === "research"} icon={<FileSearch className="size-3.5" />} onClick={() => void research()}>Research</Button>}
+                </span>
+                {needDraft.length > 0 && <span className="text-[11.5px]">Step 1: AI writes a different message for each business. Step 2: check them, then send by email, or by WhatsApp for those without email.</span>}
               </span>
             )}
             {chosen.length === 0 && <span className="ml-auto">Fit</span>}
@@ -274,6 +290,7 @@ function Leads() {
         </div>
       </div>
 
+      {waQueue && <WhatsAppQueue leads={waQueue} onClose={() => { setWaQueue(null); void d.reload(); setPanelVersion((v) => v + 1); }} />}
       {!wide && open && <LeadDrawer key={`${open}-${panelVersion}`} id={open} onClose={() => setOpen(null)} onChanged={() => void d.reload()} emailOn={Boolean(cfg?.email)} />}
     </div>
   );
@@ -298,9 +315,7 @@ function LeadDrawer({ id, onClose, onChanged, emailOn, inline }: { id: string; o
     return () => clearInterval(t);
   }, [rs, reload]);
   const [busy, setBusy] = useState<string | null>(null);
-  const [edit, setEdit] = useState<{ subject: string; body: string } | null>(null);
   const [reply, setReply] = useState("");
-  const [own, setOwn] = useState("");
 
   const run = async (key: string, fn: () => Promise<unknown>, done?: string) => {
     setBusy(key);
@@ -321,13 +336,16 @@ function LeadDrawer({ id, onClose, onChanged, emailOn, inline }: { id: string; o
   const thread = d.data?.messages.filter((m) => m.status === "sent" || m.status === "received") || [];
   const sites = d.data?.links.websites || "";
   const withLink = (t: string) => {
-    const s = t.replaceAll("{{SAMPLE_LINK}}", d.data?.links.sample || "");
+    const s = stripPrices(t).replaceAll("{{SAMPLE_LINK}}", d.data?.links.sample || "");
     return !sites ? s : s.includes("{{WEBSITES}}") ? s.replaceAll("{{WEBSITES}}", sites) : /\/(work|sample-websites)\//.test(s) ? s : `${s}\n\n${sites}`;
   };
   const waNum = d.data?.links.waTo || "";
-  const wa = waNum ? `https://wa.me/${waNum}?text=${encodeURIComponent(withLink(draft?.body || ""))}` : "";
   const test = d.data?.links.test;
 
+  const openContact = (tab: "email" | "whatsapp") => {
+    window.dispatchEvent(new CustomEvent("vibly:contact", { detail: tab }));
+    document.getElementById("contact-card")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   const statusSelect = l && (
     <Select className="h-8 rounded-[10px] text-[12.5px]" value={l.status} onChange={(e) => void run("status", () => api(`/api/leads/${id}`, { method: "PATCH", body: { status: e.target.value } }))}>
       {Object.keys(STATUS_TONE).map((s) => <option key={s} value={s}>{s === "onboarded" ? "details received" : s.replace(/_/g, " ")}</option>)}
@@ -357,6 +375,10 @@ function LeadDrawer({ id, onClose, onChanged, emailOn, inline }: { id: string; o
             </div>
           ))}
         </div>
+        <div className="relative mt-3 flex flex-wrap gap-2">
+          <button onClick={() => openContact("email")} className="inline-flex h-8 items-center gap-1.5 rounded-[10px] bg-blue-600 px-3.5 text-[12.5px] font-medium text-white shadow-sm hover:bg-blue-700"><Mail className="size-3.5" />Send email{!l.email && <span className="font-normal text-white/75">(no email)</span>}</button>
+          <button onClick={() => openContact("whatsapp")} className="inline-flex h-8 items-center gap-1.5 rounded-[10px] bg-[#25d366] px-3.5 text-[12.5px] font-medium text-white shadow-sm hover:bg-[#1faa53]"><MessageCircle className="size-3.5" />Send WhatsApp{!waNum && <span className="font-normal text-white/75">(no phone)</span>}</button>
+        </div>
       </div>
       {l.demo ? <p className="rounded-[10px] bg-amber-50 px-3 py-2 text-[12px] text-amber-900">Sample business for testing. Nothing is really sent.</p> : null}
 
@@ -372,43 +394,9 @@ function LeadDrawer({ id, onClose, onChanged, emailOn, inline }: { id: string; o
         {l.maps_url && <a href={l.maps_url} target="_blank" rel="noreferrer" className="flex items-center gap-1 rounded-[10px] border border-line px-3 py-1 text-[12px] font-medium hover:border-blue-300 hover:text-blue-700">Google Maps<ExternalLink className="size-3" /></a>}
         {l.gaps.map((g) => <span key={g} className="rounded-[10px] bg-amber-50 px-2.5 py-1 text-[11.5px] text-amber-800">{g}</span>)}
       </div>
+      <ContactPanel key={`${draft?.id || "none"}-${draft?.body.length ?? 0}`} id={id} lead={l} draft={draft} withLink={withLink} waTo={waNum} test={test} onDone={() => { void d.reload(); onChanged(); }} />
       <NotesEdit initial={l.notes} onSave={(notes) => void run("notes", () => api(`/api/leads/${id}`, { method: "PATCH", body: { notes } }))} />
             <ResearchPanel research={d.data.research} busy={busy === "research"} onRun={() => void run("research", () => api("/api/research", { body: { ids: [id] } }), "Research started")} />
-            {/* Draft awaiting approval */}
-            {draft && (
-              <div className={cx("rounded-[10px] border p-4", draft.needs_human ? "border-amber-200 bg-gradient-to-br from-amber-50/90 to-white" : "border-line/80 bg-gradient-to-br from-violet-50/80 to-white")}>
-                <p className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted">
-                  {draft.needs_human ? <><AlertTriangle className="size-3.5 text-amber-600" />AI needs your help: {draft.error}</> : <>Draft · {draft.channel === "email" ? "email" : "send by phone/WhatsApp"}</>}
-                </p>
-                {edit ? (
-                  <div className="space-y-2">
-                    <Input value={edit.subject} onChange={(e) => setEdit({ ...edit, subject: e.target.value })} />
-                    <Textarea value={edit.body} onChange={(e) => setEdit({ ...edit, body: e.target.value })} className="min-h-[200px]" />
-                    <div className="flex gap-2">
-                      <Button size="sm" loading={busy === "save"} onClick={() => void run("save", () => api(`/api/leads/messages/${draft.id}`, { method: "PATCH", body: edit }).then(() => setEdit(null)))}>Save</Button>
-                      <Button size="sm" variant="ghost" onClick={() => setEdit(null)}>Cancel</Button>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    {draft.subject && <p className="font-medium">{draft.subject}</p>}
-                    <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed">{withLink(draft.body) || <span className="text-muted">(No reply written. Write one below.)</span>}</p>
-                    <div className="mt-4 flex flex-wrap gap-2">
-                      {draft.channel === "email" && l.email && draft.body && (
-                        <Button size="sm" loading={busy === "approve"} icon={<Send className="size-3.5" />} onClick={() => void run("approve", () => api("/api/leads/approve", { body: { messageIds: [draft.id] } }).then((r) => toast((r as { note?: string }).note || "Sent", "ok")))}>Approve & send</Button>
-                      )}
-                      {wa && <a href={wa} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-[10px] bg-[#25d366] px-3.5 text-xs font-medium text-white"><MessageCircle className="size-3.5" />Open in WhatsApp</a>}
-                      {draft.channel === "manual" && <Button size="sm" variant="secondary" loading={busy === "manual"} icon={<Check className="size-3.5" />} onClick={() => void run("manual", () => api(`/api/leads/messages/${draft.id}`, { method: "POST" }), "Marked as sent")}>I sent it</Button>}
-                      <Button size="sm" variant="secondary" onClick={() => setEdit({ subject: draft.subject, body: draft.body })}>Edit</Button>
-                      <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} loading={busy === "discard"} onClick={() => void run("discard", () => api(`/api/leads/messages/${draft.id}`, { method: "DELETE" }))}>Discard</Button>
-                    </div>
-                    {test && <p className="mt-2 rounded-[10px] bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">Test mode: email goes to {test.email || "(no test email set)"} and WhatsApp opens {test.phone || "(no test number set)"}, not this business.</p>}
-                    {draft.channel === "manual" && <p className="mt-2 text-xs text-muted">No public email. Send this yourself from your phone; automatic WhatsApp messages to people who haven&apos;t opted in are against WhatsApp rules.</p>}
-                  </>
-                )}
-              </div>
-            )}
-
             {/* Conversation */}
             <div>
               <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted">Conversation</p>
@@ -435,14 +423,6 @@ function LeadDrawer({ id, onClose, onChanged, emailOn, inline }: { id: string; o
                 onClick={() => void run("reply", () => api<{ decision: { intent: string } }>(`/api/leads/${id}`, { body: { action: "log_reply", text: reply } }).then((r) => { setReply(""); toast(`AI read it as: ${r.decision.intent.replace(/_/g, " ")}`, "info"); }))}>Let AI handle it</Button>
             </div>
 
-            {l.email && (
-              <div className="rounded-[10px] border border-line p-4">
-                <p className="text-sm font-medium">Write your own email</p>
-                <Textarea className="mt-2 min-h-[70px]" value={own} onChange={(e) => setOwn(e.target.value)} />
-                <Button size="sm" className="mt-2" variant="secondary" loading={busy === "own"} disabled={!own.trim()} icon={<Send className="size-3.5" />}
-                  onClick={() => void run("own", () => api(`/api/leads/${id}`, { body: { action: "send", body: own } }).then(() => setOwn("")), "Sent")}>Send now</Button>
-              </div>
-            )}
             {d.data.details && <VendorDetails details={d.data.details} name={l.name} />}
     </div>
   );
@@ -570,4 +550,138 @@ function EmailEdit({ initial, onSave }: { initial: string; onSave: (v: string) =
 function NotesEdit({ initial, onSave }: { initial: string; onSave: (v: string) => void }) {
   const [v, setV] = useState(initial);
   return <Textarea value={v} onChange={(e) => setV(e.target.value)} onBlur={() => v !== initial && onSave(v)} className="min-h-[44px]" placeholder="Notes: visited the shop, owner is Ravi…" />;
+}
+
+/**
+ * Contact card in the vendor panel: write or let AI write a message for this one business, then
+ * send it by email, or open WhatsApp with it typed in. Pressing Send is the approval.
+ */
+function ContactPanel({ id, lead, draft, withLink, waTo, test, onDone }: {
+  id: string; lead: LeadRow; draft: Msg | undefined; withLink: (t: string) => string; waTo: string;
+  test: { email: string; phone: string } | null | undefined; onDone: () => void;
+}) {
+  const toast = useToast();
+  const [tab, setTab] = useState<"email" | "whatsapp">(lead.email || !waTo ? "email" : "whatsapp");
+  const [subject, setSubject] = useState(draft?.subject || "");
+  const [body, setBody] = useState(draft ? withLink(draft.body) : "");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [opened, setOpened] = useState(false);
+  const act = async (key: string, fn: () => Promise<unknown>) => {
+    setBusy(key);
+    try { await fn(); } catch (e) { toast(e instanceof Error ? e.message : "Something went wrong", "error"); } finally { setBusy(null); }
+  };
+  const write = () => act("write", async () => {
+    const r = await api<{ draft: { subject: string; body: string } | null }>(`/api/leads/${id}`, { body: { action: "write" } });
+    if (r.draft) { setSubject(r.draft.subject); setBody(r.draft.body); }
+    toast(`AI wrote a message for ${lead.name}. Check it, then send.`, "ok");
+    onDone();
+  });
+  const sendEmail = () => act("email", async () => {
+    const r = await api<{ note: string; sent: boolean }>(`/api/leads/${id}`, { body: { action: "send_email", subject, body } });
+    toast(r.note, r.sent ? "ok" : "info");
+    onDone();
+  });
+  const markWa = () => act("wa", async () => {
+    await api(`/api/leads/${id}`, { body: { action: "whatsapp_sent", body } });
+    toast("Recorded as sent on WhatsApp", "ok");
+    onDone();
+  });
+  const discard = () => draft && act("discard", async () => {
+    await api(`/api/leads/messages/${draft.id}`, { method: "DELETE" });
+    setSubject(""); setBody("");
+    onDone();
+  });
+  useEffect(() => {
+    const on = (e: Event) => setTab((e as CustomEvent<"email" | "whatsapp">).detail);
+    window.addEventListener("vibly:contact", on);
+    return () => window.removeEventListener("vibly:contact", on);
+  }, []);
+  const waUrl = waTo && body ? `https://wa.me/${waTo}?text=${encodeURIComponent(body)}` : "";
+  const tabBtn = (k: "email" | "whatsapp", label: string, icon: React.ReactNode, ok: boolean) => (
+    <button onClick={() => setTab(k)} className={cx("flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[12.5px] font-medium transition", tab === k ? (k === "email" ? "bg-blue-600 text-white" : "bg-[#25d366] text-white") : "text-ink/70 hover:bg-slate-100")}>
+      {icon}{label}{!ok && <span className={cx("text-[10.5px] font-normal", tab === k ? "text-white/80" : "text-muted")}>(none)</span>}
+    </button>
+  );
+  return (
+    <div id="contact-card" className="scroll-mt-2 rounded-[10px] border border-blue-100 bg-gradient-to-br from-blue-50/70 to-white p-4 shadow-[0_10px_30px_-22px_rgba(37,99,235,0.6)]">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <p className="mr-auto text-[14px] font-semibold">Contact {lead.name}</p>
+        <div className="flex gap-1 rounded-[12px] bg-white p-1 ring-1 ring-line/70">
+          {tabBtn("email", "Email", <Mail className="size-3.5" />, Boolean(lead.email))}
+          {tabBtn("whatsapp", "WhatsApp", <MessageCircle className="size-3.5" />, Boolean(waTo))}
+        </div>
+      </div>
+      {draft?.needs_human ? <p className="mb-3 flex items-start gap-2 rounded-[10px] bg-amber-50 px-3 py-2 text-[12px] text-amber-900"><AlertTriangle className="mt-0.5 size-3.5 shrink-0" />AI needs your help: {draft.error || "please check this message"}</p> : null}
+      {!draft && !body && <p className="mb-3 text-[12px] text-muted">Press <b>Write with AI</b> for a message made for this business (its name, type, area and what it is missing), or type your own.</p>}
+
+      {tab === "email" ? (
+        <div className="space-y-2">
+          <p className="text-[12px] text-muted">To: {lead.email ? <b className="font-medium text-ink">{lead.email}</b> : <span className="text-amber-700">no email address. Add one in the email field above, or use WhatsApp.</span>}</p>
+          <Input placeholder="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} />
+          <Textarea placeholder="Write your email…" value={body} onChange={(e) => setBody(e.target.value)} className="min-h-[220px]" />
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="secondary" loading={busy === "write"} icon={<Sparkles className="size-3.5" />} onClick={() => void write()}>{body ? "Rewrite with AI" : "Write with AI"}</Button>
+            <Button size="sm" disabled={!lead.email || !subject.trim() || !body.trim()} loading={busy === "email"} icon={<Send className="size-3.5" />} onClick={() => void sendEmail()}>Send email</Button>
+            {draft && <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} loading={busy === "discard"} onClick={() => void discard()}>Discard</Button>}
+          </div>
+          <p className="text-[11.5px] text-muted">Sent from your Vibly email with an unsubscribe line. {test ? <span className="text-amber-700">Test mode: goes to {test.email || "(no test email set)"}, not this business.</span> : ""}</p>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <p className="text-[12px] text-muted">To: {waTo ? <b className="font-medium text-ink">+{waTo}</b> : <span className="text-amber-700">no phone number for this business.</span>}{test && waTo ? <span className="text-amber-700"> (test number, not this business)</span> : ""}</p>
+          <Textarea placeholder="Write your WhatsApp message…" value={body} onChange={(e) => setBody(e.target.value)} className="min-h-[200px]" />
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="secondary" loading={busy === "write"} icon={<Sparkles className="size-3.5" />} onClick={() => void write()}>{body ? "Rewrite with AI" : "Write with AI"}</Button>
+            {waUrl ? <a href={waUrl} target="_blank" rel="noreferrer" onClick={() => setOpened(true)} className="inline-flex h-8 items-center gap-1.5 rounded-[10px] bg-[#25d366] px-3.5 text-xs font-medium text-white hover:bg-[#1faa53]"><MessageCircle className="size-3.5" />Open in WhatsApp</a>
+              : <Button size="sm" disabled icon={<MessageCircle className="size-3.5" />}>Open in WhatsApp</Button>}
+            <Button size="sm" variant={opened ? "primary" : "secondary"} disabled={!body.trim()} loading={busy === "wa"} icon={<Check className="size-3.5" />} onClick={() => void markWa()}>I sent it</Button>
+            {draft && <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} loading={busy === "discard"} onClick={() => void discard()}>Discard</Button>}
+          </div>
+          <p className="text-[11.5px] text-muted">WhatsApp opens on your phone or WhatsApp Web with this message typed. Press Send there, then <b>I sent it</b> here. (Free WhatsApp can&apos;t send to new contacts automatically.)</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Sends many WhatsApp messages one by one: each chat opens with that business's own message. */
+function WhatsAppQueue({ leads, onClose }: { leads: LeadRow[]; onClose: () => void }) {
+  const toast = useToast();
+  const [opened, setOpened] = useState<Set<string>>(new Set());
+  const [done, setDone] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState<string | null>(null);
+  const mark = async (l: LeadRow) => {
+    setBusy(l.id);
+    try {
+      await api(`/api/leads/${l.id}`, { body: { action: "whatsapp_sent", body: l.waText } });
+      setDone((s) => new Set(s).add(l.id));
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't record it", "error");
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <Modal open onClose={onClose} title={`WhatsApp ${leads.length} businesses`} wide>
+      <p className="mb-3 rounded-[10px] bg-emerald-50 px-3 py-2 text-[12.5px] text-emerald-900">
+        Each business gets its own message, written for it by the AI. Press <b>Open</b>, then <b>Send</b> in WhatsApp, then <b>Sent</b> here. Free WhatsApp can&apos;t message new contacts automatically, so you send each one yourself.
+      </p>
+      <p className="mb-2 text-[12px] text-muted">{done.size} of {leads.length} sent</p>
+      <div className="max-h-[60vh] space-y-2 overflow-y-auto pr-1">
+        {leads.map((l, i) => (
+          <div key={l.id} className={cx("rounded-[10px] border p-3", done.has(l.id) ? "border-emerald-200 bg-emerald-50/60" : "border-line")}>
+            <div className="flex items-center gap-2">
+              <span className="w-5 text-[12px] text-muted">{i + 1}.</span>
+              <span className="min-w-0 flex-1"><span className="block truncate text-[13.5px] font-medium">{l.name}</span><span className="block truncate text-[11.5px] text-muted">+{l.wa} · {l.category}</span></span>
+              {done.has(l.id) ? <span className="flex items-center gap-1 text-[12px] font-medium text-emerald-700"><Check className="size-3.5" />Sent</span> : <>
+                <a href={`https://wa.me/${l.wa}?text=${encodeURIComponent(l.waText)}`} target="_blank" rel="noreferrer" onClick={() => setOpened((s) => new Set(s).add(l.id))} className="inline-flex h-7 items-center gap-1 rounded-[10px] bg-[#25d366] px-3 text-[12px] font-medium text-white"><MessageCircle className="size-3.5" />Open</a>
+                <Button size="sm" className="h-7" variant={opened.has(l.id) ? "primary" : "secondary"} loading={busy === l.id} icon={<Check className="size-3.5" />} onClick={() => void mark(l)}>Sent</Button>
+              </>}
+            </div>
+            <p className="mt-1.5 line-clamp-2 pl-7 text-[12px] text-muted">{l.waText}</p>
+          </div>
+        ))}
+      </div>
+    </Modal>
+  );
 }

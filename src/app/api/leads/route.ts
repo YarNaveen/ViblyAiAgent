@@ -5,7 +5,9 @@ import { aiStatus } from "@/lib/ai";
 import { sendingEnabled } from "@/lib/flags";
 import { recoverResearch } from "@/lib/research";
 import { discoverySource } from "@/lib/outreach/find";
-import { emailConfigured, leadView, queuedCount, sentToday, LEAD_STATUSES, type Lead } from "@/lib/outreach";
+import { baseUrl, emailConfigured, leadView, queuedCount, sentToday, LEAD_STATUSES, type Lead } from "@/lib/outreach";
+import { normalizePhone, testPhoneRoute } from "@/lib/channels";
+import { fillLinks } from "@/lib/outreach/websites";
 
 export const GET = authed(async ({ req }) => {
   await recoverResearch();
@@ -37,7 +39,17 @@ export const GET = authed(async ({ req }) => {
     return m;
   };
   const draftBy = firstBy(drafts), lastBy = firstBy(lasts);
-  const leads = rows.map((l) => ({ ...leadView(l), draft: draftBy.get(l.id) ?? null, last: lastBy.get(l.id) ?? null }));
+  const base = baseUrl(req);
+  // For sending from the list: the WhatsApp number to open (test number in test mode) and the
+  // draft with its links filled in, ready to paste into WhatsApp.
+  const leads = rows.map((l) => {
+    const draft = draftBy.get(l.id) ?? null;
+    return {
+      ...leadView(l), draft, last: lastBy.get(l.id) ?? null,
+      wa: l.demo ? "" : testPhoneRoute(normalizePhone(l.whatsapp || l.phone)),
+      waText: draft?.body ? fillLinks(draft.body, l, base) : "",
+    };
+  });
   const counts: Record<string, number> = Object.fromEntries(LEAD_STATUSES.map((s) => [s, 0]));
   for (const r of statusRows) counts[r.status] = Number(r.n);
   counts.attention = attention;

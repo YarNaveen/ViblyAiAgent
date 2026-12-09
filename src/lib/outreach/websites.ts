@@ -1,4 +1,7 @@
 import { WORK } from "@/content/work";
+import { stripPrices } from "./prices";
+
+export { stripPrices };
 
 /**
  * The 7 sample websites Vibly built (static copies in public/sample-websites, served at
@@ -50,7 +53,7 @@ export function websitesBlock(category: string, base: string) {
 export function fillLinks(body: string, l: { token: string; category: string }, base: string) {
   const sample = `${base}/s/${l.token}`;
   const block = websitesBlock(l.category, base);
-  let out = body.replaceAll("{{SAMPLE_LINK}}", sample);
+  let out = stripPrices(body).replaceAll("{{SAMPLE_LINK}}", sample);
   out = out.includes("{{WEBSITES}}") ? out.replaceAll("{{WEBSITES}}", block) : /\/(work|sample-websites)\//.test(out) ? out : `${out}\n\n${block}`;
   return out;
 }

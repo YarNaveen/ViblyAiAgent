@@ -14,6 +14,18 @@ const MATCH: [RegExp, string][] = [
   [/photo|studio|design|freelanc|consult|tutor|coach|salon|beauty|spa|gym|fitness/i, "portfolio"],
 ];
 
+/**
+ * Where the sample websites open for the person receiving the message. A localhost address only
+ * works on this computer, so then the public preview (GitHub Pages) is used instead.
+ * WEBSITES_BASE_URL overrides both.
+ */
+export const PUBLIC_WEBSITES = "https://yarnaveen.github.io/ViblyAiAgent";
+export function siteBase(base: string) {
+  const set = (process.env.WEBSITES_BASE_URL || "").trim().replace(/\/$/, "");
+  if (set) return set;
+  return /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(base) ? PUBLIC_WEBSITES : base;
+}
+
 export function websiteFor(category: string) {
   const slug = MATCH.find(([re]) => re.test(category || ""))?.[1] || "portfolio";
   return WORK.find((w) => w.slug === slug) || WORK[0];
@@ -23,7 +35,7 @@ export function websiteFor(category: string) {
 export function websiteLinks(category: string, base: string, n = 3) {
   const first = websiteFor(category);
   const rest = WORK.filter((w) => w.slug !== first.slug);
-  return [first, ...rest].slice(0, n).map((w) => ({ name: w.name, label: w.label, url: `${base}/work/${w.slug}` }));
+  return [first, ...rest].slice(0, n).map((w) => ({ name: w.name, label: w.label, url: `${siteBase(base)}/work/${w.slug}/` }));
 }
 
 /** The plain-text block added to messages. */
@@ -37,6 +49,6 @@ export function fillLinks(body: string, l: { token: string; category: string }, 
   const sample = `${base}/s/${l.token}`;
   const block = websitesBlock(l.category, base);
   let out = body.replaceAll("{{SAMPLE_LINK}}", sample);
-  out = out.includes("{{WEBSITES}}") ? out.replaceAll("{{WEBSITES}}", block) : out.includes(`${base}/work/`) ? out : `${out}\n\n${block}`;
+  out = out.includes("{{WEBSITES}}") ? out.replaceAll("{{WEBSITES}}", block) : out.includes("/work/") ? out : `${out}\n\n${block}`;
   return out;
 }

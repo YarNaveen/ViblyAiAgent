@@ -241,7 +241,7 @@ function rulesReport(lead: Lead, s: ReturnType<typeof signalsFrom>, pages: Page[
     ],
     campaign_idea: { title: "Upcoming festival campaign", description: "A short series of posters and one reel around the next major festival, in the customer's language.", occasion: "Next major festival" },
     first_sample: (() => {
-      const video = lead.industry === "restaurant" || lead.industry === "gym";
+      const video = ["restaurant", "cafe", "gym", "travel"].includes(lead.industry);
       const what = lead.category.toLowerCase() || "the business";
       return { type: video ? "video" : "poster", concept: video ? `15-second reel showing ${what} in ${lead.area || "the area"}, with name and location at the end` : `Showcase poster for ${what} with name and area`, headline: "Now Serving Your Area" } as Report["first_sample"];
     })(),

@@ -88,12 +88,12 @@ export const DEMO_POSTERS: DemoPosterSpec[] = ROWS.map(([file, industry, resourc
 }));
 
 /** The 7 sample websites, shown in the Demo tab under Websites. */
-export const DEMO_WEBSITES: { slug: string; title: string; industry: DemoPosterSpec["industry"] }[] = [
+export const DEMO_WEBSITES: { slug: string; title: string; industry: string }[] = [
   { slug: "restaurant", title: "Saffron Table · Restaurant", industry: "restaurant" },
-  { slug: "cafe", title: "Brew & Bloom · Café", industry: "restaurant" },
+  { slug: "cafe", title: "Brew & Bloom · Café", industry: "cafe" },
   { slug: "fashion", title: "Vastra Studio · Fashion label", industry: "fashion" },
-  { slug: "home-interiors", title: "Nestwell Interiors · Home interiors", industry: "real_estate" },
-  { slug: "furniture", title: "Oak & Ember · Furniture store", industry: "real_estate" },
-  { slug: "health-clinic", title: "Sunrise Family Clinic · Health clinic", industry: "general" },
+  { slug: "home-interiors", title: "Nestwell Interiors · Home interiors", industry: "furniture" },
+  { slug: "furniture", title: "Oak & Ember · Furniture store", industry: "furniture" },
+  { slug: "health-clinic", title: "Sunrise Family Clinic · Health clinic", industry: "healthcare" },
   { slug: "portfolio", title: "Aarav Mehta · Photographer portfolio", industry: "general" },
 ];

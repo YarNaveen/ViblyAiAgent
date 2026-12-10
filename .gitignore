@@ -8,3 +8,6 @@ next-env.d.ts
 /out
 /out-pages
 /.pages-build
+
+# Full-size originals of public/demo-posters (the app serves lighter copies)
+/poster-originals/

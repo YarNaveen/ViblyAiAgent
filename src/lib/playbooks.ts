@@ -59,6 +59,51 @@ export const PLAYBOOKS: Playbook[] = [
     hashtags: ["#Salon", "#Beauty", "#BridalMakeup", "#SelfCare", "#Glow"],
   },
   {
+    id: "cafe", label: "Cafe & Bakery", defaultTemplate: "splash",
+    campaigns: ["New drink or menu launch", "Seasonal specials", "Weekend hangout", "Festival treats", "Opening announcement"],
+    visualStyle: "Cosy and warm: coffee tones, soft daylight, steam, latte art, friendly rounded type.",
+    tone: "Cosy, friendly, inviting", mustPreserve: "Drinks and bakes must look like the real items.",
+    restrictions: "Prices and offers must be vendor-confirmed. No health claims.",
+    videoBeats: ["Pour or steam hook", "Signature drink or bake", "Ambience", "Offer card", "Visit us CTA with location"],
+    hashtags: ["#Cafe", "#CoffeeLovers", "#CafeVibes", "#Bakery", "#Coffee"],
+  },
+  {
+    id: "furniture", label: "Furniture & Interiors", defaultTemplate: "split",
+    campaigns: ["New collection", "Festive home makeover", "Showroom visit", "Custom furniture", "Clearance sale"],
+    visualStyle: "Clean, airy room scenes, natural wood and fabric textures, calm modern type.",
+    tone: "Elegant, homely, trustworthy", mustPreserve: "Never change the product's shape, material or colour.",
+    restrictions: "Prices, discounts and delivery terms must be vendor-confirmed.",
+    videoBeats: ["Room reveal hook", "Product hero", "Material close-ups", "Offer card", "Showroom CTA"],
+    hashtags: ["#Furniture", "#HomeDecor", "#InteriorDesign", "#HomeMakeover", "#Sofa"],
+  },
+  {
+    id: "healthcare", label: "Hospitals & Clinics", defaultTemplate: "minimal",
+    campaigns: ["Health awareness day", "Free check-up camp", "New service or doctor", "Appointment booking", "Dental care"],
+    visualStyle: "Clean white and blue/green, calm and professional, clear readable type.",
+    tone: "Caring, trustworthy, clear", mustPreserve: "Never alter doctor names, qualifications or services.",
+    restrictions: "No cure or result guarantees. Doctor details, timings and offers must be provided by the clinic.",
+    videoBeats: ["Care hook", "Doctors & facility", "Services", "Timings / camp details", "Book appointment CTA"],
+    hashtags: ["#Healthcare", "#Hospital", "#DentalCare", "#HealthTips", "#Clinic"],
+  },
+  {
+    id: "travel", label: "Travel & Tours", defaultTemplate: "bold",
+    campaigns: ["Holiday packages", "Summer trips", "Honeymoon packages", "Weekend getaways", "Pilgrimage tours"],
+    visualStyle: "Bright, sunny destinations, blue skies, adventurous bold type.",
+    tone: "Exciting, inspiring", mustPreserve: "Use real destination photos; never invent inclusions.",
+    restrictions: "Prices, inclusions and dates must be vendor-confirmed.",
+    videoBeats: ["Destination hook", "Highlights montage", "Package details", "Offer card", "Book now CTA"],
+    hashtags: ["#Travel", "#Holiday", "#Wanderlust", "#TravelIndia", "#TourPackages"],
+  },
+  {
+    id: "media", label: "Podcast & Media", defaultTemplate: "bold",
+    campaigns: ["Episode launch", "Live show", "Guest announcement", "Studio booking", "Event promotion"],
+    visualStyle: "Vibrant gradients, bold type, mic and sound-wave graphics.",
+    tone: "Energetic, modern", mustPreserve: "Never change guest names or show details.",
+    restrictions: "Guest names, dates and timings must be provided by the business.",
+    videoBeats: ["Hook quote", "Host / guest intro", "Topic highlights", "Date & time", "Listen / follow CTA"],
+    hashtags: ["#Podcast", "#TalkShow", "#LiveShow", "#Creators", "#Studio"],
+  },
+  {
     id: "general", label: "Other business", defaultTemplate: "minimal",
     campaigns: ["Product launch", "Seasonal offer", "Festival greeting", "Brand awareness", "Customer testimonial"],
     visualStyle: "Clean, modern, brand-coloured.", tone: "Friendly, professional", mustPreserve: "Keep products exactly as photographed.",
@@ -74,7 +119,12 @@ export const playbookFor = (industry: string) => PLAYBOOKS.find((p) => p.id === 
 export function detectIndustry(text: string): string | null {
   const t = text.toLowerCase();
   if (/jewel|gold|diamond|necklace|bridal set/.test(t)) return "jewellery";
-  if (/restaurant|cafe|food|biryani|kitchen|bakery|hotel/.test(t)) return "restaurant";
+  if (/cafe|café|coffee|bakery|bakers|cake|tea house|patisserie|dessert/.test(t)) return "cafe";
+  if (/restaurant|food|biryani|kitchen|hotel|dhaba|mess|tiffin|pizza|burger|dining/.test(t)) return "restaurant";
+  if (/furniture|interior|sofa|mattress|home decor|carpent|modular/.test(t)) return "furniture";
+  if (/hospital|clinic|dental|dentist|doctor|medical|health|diagnostic|physio|pharma/.test(t)) return "healthcare";
+  if (/travel|tour|holiday|trip/.test(t)) return "travel";
+  if (/podcast|studio|media|radio|production house/.test(t)) return "media";
   if (/cloth|fashion|boutique|saree|apparel|garment/.test(t)) return "fashion";
   if (/real estate|property|apartment|builder|villa|plot/.test(t)) return "real_estate";
   if (/gym|fitness|yoga|crossfit/.test(t)) return "gym";

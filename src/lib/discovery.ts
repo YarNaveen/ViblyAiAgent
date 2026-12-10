@@ -19,8 +19,10 @@ type Cursor = { cat: number; token?: string; taken: number };
 
 export const DEFAULT_FILTERS: Filters = { website: "any", social: "any", minRating: null, minReviews: null, maxReviews: null };
 export const TARGET_CATEGORIES = [
-  "Jewellery shops", "Restaurants", "Cafes", "Clothing stores", "Fashion boutiques", "Beauty salons", "Real estate agencies",
-  "Retail stores", "Fitness centres", "Travel agencies", "Bakeries", "Dental clinics",
+  "Restaurants", "Cafes", "Bakeries", "Fast food", "Jewellery shops", "Clothing stores", "Fashion boutiques",
+  "Furniture stores", "Home interiors", "Beauty salons", "Spas", "Fitness centres", "Yoga studios",
+  "Hospitals", "Clinics", "Dental clinics", "Real estate agencies", "Travel agencies", "Podcast & media studios",
+  "Photo studios", "Retail stores", "Supermarkets", "Mobile & electronics shops", "Opticians", "Coaching centres",
 ];
 
 export const jobView = (j: DiscoveryJob) => ({

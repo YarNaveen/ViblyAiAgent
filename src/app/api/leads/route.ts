@@ -1,4 +1,6 @@
 import { authed } from "@/lib/api";
+import { wsOf } from "@/lib/workspace";
+
 import { all, count } from "@/lib/db";
 import { env } from "@/lib/config";
 import { aiStatus } from "@/lib/ai";
@@ -9,14 +11,15 @@ import { baseUrl, emailConfigured, leadView, queuedCount, sentToday, LEAD_STATUS
 import { normalizePhone, testPhoneRoute } from "@/lib/channels";
 import { fillLinks } from "@/lib/outreach/websites";
 
-export const GET = authed(async ({ req }) => {
+export const GET = authed(async ({ req, user }) => {
+  const ws = wsOf(user);
   await recoverResearch();
   const u = new URL(req.url);
   const status = u.searchParams.get("status") || "";
   const job = u.searchParams.get("job") || "";
   const q = `%${(u.searchParams.get("q") || "").trim()}%`;
-  const where = ["(name LIKE ? OR area LIKE ? OR category LIKE ? OR email LIKE ?)"];
-  const args: string[] = [q, q, q, q];
+  const where = ["workspace = ?", "(name LIKE ? OR area LIKE ? OR category LIKE ? OR email LIKE ?)"];
+  const args: string[] = [ws, q, q, q, q];
   if (job) { where.push("job_id = ?"); args.push(job); }
   if (status === "attention") where.push("id IN (SELECT lead_id FROM lead_messages WHERE needs_human = 1 AND status = 'draft')");
   else if (status) { where.push("status = ?"); args.push(status); }
@@ -29,8 +32,8 @@ export const GET = authed(async ({ req }) => {
   const [drafts, lasts, statusRows, attention, ai, sendingOn, sent, waiting] = await Promise.all([
     ids.length ? all<Draft>(`SELECT lead_id, id, subject, body, channel, needs_human, kind FROM lead_messages WHERE lead_id IN (${marks}) AND status IN ('draft','failed') AND direction = 'out' ORDER BY created_at DESC`, ...ids) : Promise.resolve([] as Draft[]),
     ids.length ? all<Last>(`SELECT lead_id, direction, body, created_at FROM lead_messages WHERE lead_id IN (${marks}) AND status IN ('sent','received') ORDER BY created_at DESC`, ...ids) : Promise.resolve([] as Last[]),
-    all<{ status: string; n: number }>("SELECT status, COUNT(*) n FROM leads GROUP BY status"),
-    count("SELECT COUNT(DISTINCT lead_id) n FROM lead_messages WHERE needs_human = 1 AND status = 'draft'"),
+    all<{ status: string; n: number }>("SELECT status, COUNT(*) n FROM leads WHERE workspace = ? GROUP BY status", ws),
+    count("SELECT COUNT(DISTINCT m.lead_id) n FROM lead_messages m JOIN leads l ON l.id = m.lead_id WHERE l.workspace = ? AND m.needs_human = 1 AND m.status = 'draft'", ws),
     aiStatus(), sendingEnabled(), sentToday(), queuedCount(),
   ]);
   const test = await testModeOn();

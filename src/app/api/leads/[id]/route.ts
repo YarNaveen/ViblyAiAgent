@@ -1,4 +1,6 @@
 import { authed, body, param, str, HttpError } from "@/lib/api";
+import type { User } from "@/lib/auth";
+import { wsOf } from "@/lib/workspace";
 import { testModeOn } from "@/lib/flags";
 import { all, audit, get, insert, run, uid, update, now, parseJson } from "@/lib/db";
 import { latestReport } from "@/lib/research";
@@ -8,14 +10,14 @@ import { fillLinks, websitesBlock } from "@/lib/outreach/websites";
 import { draftFollowup } from "@/lib/outreach/agent";
 import { approveAndSend, baseUrl, draftForLeads, handleInbound, isPhoneSuppressed, isSuppressed, leadFacts, leadView, sendReply, suppress, LEAD_STATUSES, type Lead, type LeadMessage } from "@/lib/outreach";
 
-const find = async (id: string) => {
-  const l = await get<Lead>("SELECT * FROM leads WHERE id = ?", id);
+const find = async (id: string, user: User) => {
+  const l = await get<Lead>("SELECT * FROM leads WHERE id = ? AND workspace = ?", id, wsOf(user));
   if (!l) throw new HttpError(404, "Lead not found");
   return l;
 };
 
-export const GET = authed(async ({ params, req }) => {
-  const l = await find(param(params, "id"));
+export const GET = authed(async ({ params, req, user }) => {
+  const l = await find(param(params, "id"), user);
   const messages = await all<LeadMessage>("SELECT * FROM lead_messages WHERE lead_id = ? ORDER BY created_at", l.id);
   const base = baseUrl(req);
   const details = await get<{ data: string; updated_at: string }>("SELECT data, updated_at FROM vendor_details WHERE lead_id = ?", l.id);
@@ -34,7 +36,7 @@ export const GET = authed(async ({ params, req }) => {
 });
 
 export const PATCH = authed(async ({ params, req, user }) => {
-  const l = await find(param(params, "id"));
+  const l = await find(param(params, "id"), user);
   const b = await body(req);
   const patch: Record<string, unknown> = { updated_at: now() };
   if (typeof b.status === "string" && (LEAD_STATUSES as readonly string[]).includes(b.status)) {
@@ -50,7 +52,7 @@ export const PATCH = authed(async ({ params, req, user }) => {
   }
   await update("leads", l.id, patch);
   await audit("user", "leads.edit", user.id, l.id, { fields: Object.keys(patch).filter((k) => k !== "updated_at") });
-  return { lead: leadView(await find(l.id)) };
+  return { lead: leadView(await find(l.id, user)) };
 }, "edit_leads");
 
 async function syncChannel(leadId: string, email: string) {
@@ -60,7 +62,7 @@ async function syncChannel(leadId: string, email: string) {
 /** action=log_reply: record a reply they sent by phone/WhatsApp/email and let the AI respond.
  *  action=send: send your own email in this conversation now (or queue it while sending is off). */
 export const POST = authed(async ({ params, req, user }) => {
-  const l = await find(param(params, "id"));
+  const l = await find(param(params, "id"), user);
   const b = await body(req);
   const base = baseUrl(req);
   if (b.action === "log_reply") {

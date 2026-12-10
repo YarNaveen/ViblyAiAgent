@@ -8,7 +8,8 @@ import type { Role } from "./rbac";
 /** Team login for the outreach dashboard. Vendors never log in: they use their personal link. */
 export const SESSION_COOKIE = "vo_session";
 const SESSION_DAYS = 30;
-export type User = { id: string; email: string; name: string; role: Role; created_at: string };
+/** `workspace`: whose vendors this person sees ("main" = the original team; sign-ups get their own). */
+export type User = { id: string; email: string; name: string; role: Role; created_at: string; workspace?: string };
 
 let cached: string | null = null;
 function secret() {
@@ -65,9 +66,9 @@ function readCookie(req: Request, name: string) {
 export async function userFromRequest(req: Request): Promise<User | null> {
   const s = readSessionToken(readCookie(req, SESSION_COOKIE));
   if (!s) return null;
-  const u = await get<User & { session_version: number; status: string | null }>("SELECT id, email, name, role, session_version, status, created_at FROM users WHERE id = ?", s.uid);
+  const u = await get<User & { session_version: number; status: string | null }>("SELECT id, email, name, role, session_version, status, workspace, created_at FROM users WHERE id = ?", s.uid);
   if (!u || Number(u.session_version || 0) !== s.sv) return null;
   if (u.status && u.status !== "active") return null;
-  return { id: u.id, email: u.email, name: u.name, role: u.role, created_at: u.created_at };
+  return { id: u.id, email: u.email, name: u.name, role: u.role, created_at: u.created_at, workspace: u.workspace || "main" };
 }
 export const hasUsers = async () => Boolean(await get("SELECT id FROM users WHERE status = 'active' LIMIT 1"));

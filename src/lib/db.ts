@@ -111,11 +111,16 @@ const ADDED_COLUMNS: [string, string][] = [
   ["demo_media", "resource TEXT NOT NULL DEFAULT ''"], ["demo_media", "link TEXT NOT NULL DEFAULT ''"],
   // Where a lead's information came from, and whether its contact details were confirmed on its own website.
   ["leads", "source_url TEXT NOT NULL DEFAULT ''"], ["leads", "contact_confidence TEXT NOT NULL DEFAULT ''"], ["leads", "verified_at TEXT"],
+  // Workspaces: the original team shares "main"; everyone who signs up gets a fresh, empty one of their own.
+  ["users", "workspace TEXT NOT NULL DEFAULT 'main'"], ["leads", "workspace TEXT NOT NULL DEFAULT 'main'"],
+  ["discovery_jobs", "workspace TEXT NOT NULL DEFAULT 'main'"],
 ];
 
 const INDEXES = `
 CREATE INDEX IF NOT EXISTS idx_research_lead ON research_reports(lead_id, created_at);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_leads_place ON leads(place_id);
+DROP INDEX IF EXISTS idx_leads_place;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_leads_ws_place ON leads(workspace, place_id);
+CREATE INDEX IF NOT EXISTS idx_leads_ws ON leads(workspace, status);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_leads_token ON leads(token);
 CREATE INDEX IF NOT EXISTS idx_leads_status ON leads(status, updated_at);
 CREATE INDEX IF NOT EXISTS idx_lead_messages ON lead_messages(lead_id, created_at);
@@ -125,6 +130,19 @@ CREATE INDEX IF NOT EXISTS idx_cost_created ON cost_ledger(created_at);
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at);
 CREATE INDEX IF NOT EXISTS idx_chat_turns ON chat_turns(conversation_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_agent_runs_user ON agent_runs(user_id, updated_at);
+`;
+
+/**
+ * One-time data fixes, each guarded by a row in settings so it runs once.
+ * workspaces_v1: people who had signed up themselves (email verified, view-only, in the team's
+ * workspace) move to their own fresh workspace and can work there (operator). Team accounts stay.
+ */
+const ONE_TIME = `
+UPDATE users SET workspace = id, role = 'operator'
+  WHERE email_verified_at IS NOT NULL AND workspace = 'main' AND role = 'viewer'
+  AND NOT EXISTS (SELECT 1 FROM settings WHERE key = 'migration_workspaces_v1');
+INSERT INTO settings (key, value, updated_at) SELECT 'migration_workspaces_v1', 'true', '2026-12-10'
+  WHERE NOT EXISTS (SELECT 1 FROM settings WHERE key = 'migration_workspaces_v1');
 `;
 
 /* --------------------------------- Drivers -------------------------------- */
@@ -201,6 +219,7 @@ async function open(): Promise<Driver> {
     await d.exec(TABLES.replace(/\bREAL\b/g, "DOUBLE PRECISION"));
     for (const [table, col] of ADDED_COLUMNS) await d.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col}`);
     await d.exec(INDEXES);
+    await d.exec(ONE_TIME);
     // Supabase exposes the public schema through its Data API. Row Level Security with no policies
     // closes that door; this server connects as the table owner, which RLS does not restrict.
     const names = tableNames();
@@ -216,6 +235,7 @@ async function open(): Promise<Driver> {
     if (!cols.some((c) => c.name === name)) await d.exec(`ALTER TABLE ${table} ADD COLUMN ${col}`);
   }
   await d.exec(INDEXES);
+  await d.exec(ONE_TIME);
   return d;
 }
 

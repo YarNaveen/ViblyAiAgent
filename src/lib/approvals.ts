@@ -19,8 +19,11 @@ export async function requestApproval(a: { kind: string; title: string; payload:
 
 export const getApproval = (id: string) => get<Approval>("SELECT * FROM approvals WHERE id = ?", id);
 export const approvalView = (a: Approval) => ({ ...a, payload: parseJson<Record<string, unknown>>(a.payload, {}), result: parseJson<unknown>(a.result, null) });
-export const listApprovals = async (status = "pending") =>
-  (await all<Approval>("SELECT * FROM approvals WHERE status = ? ORDER BY created_at DESC LIMIT 100", status)).map(approvalView);
+/** Requests made by people in this workspace only. */
+export const listApprovals = async (status = "pending", workspace = "main") =>
+  (await all<Approval>("SELECT a.* FROM approvals a JOIN users u ON u.id = a.requested_by WHERE a.status = ? AND u.workspace = ? ORDER BY a.created_at DESC LIMIT 100", status, workspace)).map(approvalView);
+export const approvalInWorkspace = async (id: string, workspace: string) =>
+  Boolean(await get("SELECT a.id FROM approvals a JOIN users u ON u.id = a.requested_by WHERE a.id = ? AND u.workspace = ?", id, workspace));
 
 /** Records the decision once (a second decision on the same request is refused). */
 export async function decide(id: string, decision: "approved" | "rejected", userId: string) {

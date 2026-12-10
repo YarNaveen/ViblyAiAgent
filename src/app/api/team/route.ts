@@ -6,11 +6,12 @@ import { all, audit, get, insert, now, run, uid } from "@/lib/db";
 import { baseUrl } from "@/lib/outreach";
 import { ROLES } from "@/lib/rbac";
 import crypto from "node:crypto";
+import { wsOf } from "@/lib/workspace";
 
 /** Team members (owner only). New people get an email link to set their own password. */
-export const GET = authed(async () => ({
-  // Waiting sign-ups first; unverified ones (email code not entered yet) are not shown.
-  users: await all("SELECT id, email, name, role, status, created_at FROM users WHERE status <> 'unverified' ORDER BY created_at"),
+export const GET = authed(async ({ user }) => ({
+  // People in this workspace; unverified ones (email code not entered yet) are not shown.
+  users: await all("SELECT id, email, name, role, status, created_at FROM users WHERE status <> 'unverified' AND workspace = ? ORDER BY created_at", wsOf(user)),
   roles: ROLES,
 }), "team");
 
@@ -29,7 +30,7 @@ export const POST = authed(async ({ req, user }) => {
   const id = uid("usr_");
   const name = b.name || b.email.split("@")[0];
   // A random password nobody knows: the person sets their own through the invite link.
-  await insert("users", { id, email: b.email, name, password_hash: hashPassword(crypto.randomBytes(24).toString("hex")), role: b.role, status: "active", created_at: now() });
+  await insert("users", { id, email: b.email, name, password_hash: hashPassword(crypto.randomBytes(24).toString("hex")), role: b.role, status: "active", workspace: wsOf(user), created_at: now() });
   const link = `${baseUrl(req)}/reset/${await issueToken(id, "invite")}`;
   const sent = await sendAccountEmail(b.email, "invite", link, name);
   await audit("user", "team.add", user.id, id, { email: b.email, role: b.role, emailed: sent.ok });

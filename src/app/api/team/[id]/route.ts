@@ -3,10 +3,11 @@ import { authed, param, parseBody, HttpError } from "@/lib/api";
 import { issueToken, sendAccountEmail } from "@/lib/accounts";
 import { audit, get, run } from "@/lib/db";
 import { baseUrl } from "@/lib/outreach";
+import { wsOf } from "@/lib/workspace";
 
 type Member = { id: string; email: string; name: string; role: string; session_version: number; status: string };
-async function member(id: string) {
-  const m = await get<Member>("SELECT id, email, name, role, session_version, status FROM users WHERE id = ?", id);
+async function member(id: string, workspace: string) {
+  const m = await get<Member>("SELECT id, email, name, role, session_version, status FROM users WHERE id = ? AND workspace = ?", id, workspace);
   if (!m) throw new HttpError(404, "Not found");
   return m;
 }
@@ -15,7 +16,7 @@ const Patch = z.object({ role: z.enum(["admin", "operator", "viewer"]).optional(
 
 /** Change someone's role, sign them out everywhere, or send them a new set-password link (owner only). */
 export const PATCH = authed(async ({ req, params, user }) => {
-  const m = await member(param(params, "id"));
+  const m = await member(param(params, "id"), wsOf(user));
   const b = await parseBody(req, Patch);
   if (m.role === "owner") throw new HttpError(400, "The owner's account can't be changed here");
   if (b.role) {
@@ -37,7 +38,7 @@ export const PATCH = authed(async ({ req, params, user }) => {
 
 /** Remove someone from the team: they can no longer sign in. Their past work stays. */
 export const DELETE = authed(async ({ params, user }) => {
-  const m = await member(param(params, "id"));
+  const m = await member(param(params, "id"), wsOf(user));
   if (m.id === user.id) throw new HttpError(400, "You can't remove yourself");
   if (m.role === "owner") throw new HttpError(400, "The owner can't be removed");
   await run("DELETE FROM password_tokens WHERE user_id = ?", m.id);

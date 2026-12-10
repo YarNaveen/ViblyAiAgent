@@ -16,7 +16,7 @@ import { decideReply, draftFollowup, draftOutreach, type LeadFacts } from "./age
  */
 
 export type Lead = {
-  id: string; created_by: string; search: string; place_id: string | null; name: string; category: string; industry: string; address: string; area: string;
+  id: string; created_by: string; workspace?: string; search: string; place_id: string | null; name: string; category: string; industry: string; address: string; area: string;
   phone: string; email: string; website: string; maps_url: string; rating: number | null; reviews: number | null; socials: string; gaps: string;
   score: number; pitch: string; status: string; token: string; demo: number; business_id: string | null; notes: string; last_contact_at: string | null;
   created_at: string; updated_at: string; job_id: string | null; source: string; source_ref: string; country: string; state: string; city: string;
@@ -65,10 +65,10 @@ async function setStatus(id: string, status: string, extra: Record<string, unkno
 
 /* --------------------------------- Find --------------------------------- */
 
-export async function runSearch(userId: string, query: string, location: string, limit: number) {
+export async function runSearch(userId: string, query: string, location: string, limit: number, workspace = "main") {
   const found = await findBusinesses(query, location, limit);
   const fresh: typeof found = [];
-  for (const b of found) if (!(await get("SELECT id FROM leads WHERE place_id = ?", b.place_id))) fresh.push(b);
+  for (const b of found) if (!(await get("SELECT id FROM leads WHERE workspace = ? AND place_id = ?", workspace, b.place_id))) fresh.push(b);
   let added = 0;
   // Enrich a few at a time: each one may fetch the business's website.
   for (let i = 0; i < fresh.length; i += 5) {
@@ -78,7 +78,7 @@ export async function runSearch(userId: string, query: string, location: string,
       const e = enriched[k];
       const t = now();
       await insert("leads", {
-        id: uid("ld_"), created_by: userId, search: `${query} · ${location}`, place_id: b.place_id, name: b.name, category: b.category, industry: b.industry,
+        id: uid("ld_"), created_by: userId, workspace, search: `${query} · ${location}`, place_id: b.place_id, name: b.name, category: b.category, industry: b.industry,
         address: b.address, area: b.area, phone: e.phone || b.phone, email: e.email, website: b.website, maps_url: b.maps_url, rating: b.rating, reviews: b.reviews,
         socials: e.socials, gaps: e.gaps, score: e.score, status: (await isSuppressed(e.email)) ? "unsubscribed" : "new", token: crypto.randomBytes(16).toString("base64url"),
         demo: b.demo, source: b.source, source_ref: b.source_url || b.maps_url || b.place_id, description: b.description, city: location, discovered_at: t, created_at: t, updated_at: t,
@@ -177,17 +177,24 @@ export async function sendQueued(base: string): Promise<SendSummary> {
   const sendingOn = await sendingEnabled();
   let limitLeft = Math.max(0, env.outreachDailyLimit - (await sentToday()));
   const queue = await all<LeadMessage>("SELECT * FROM lead_messages WHERE status='approved' AND direction='out' AND channel IN ('email','whatsapp') ORDER BY created_at LIMIT 500");
+  // Each signed-up workspace also has its own smaller daily cap (the main team only the shared one).
+  const since = new Date(); since.setHours(0, 0, 0, 0);
+  const perWs = new Map((await all<{ ws: string; n: number }>(
+    "SELECT l.workspace ws, COUNT(*) n FROM lead_messages m JOIN leads l ON l.id = m.lead_id WHERE m.direction='out' AND m.status='sent' AND m.kind != 'reply' AND m.author != 'ai-reply' AND m.sent_at >= ? GROUP BY l.workspace", since.toISOString(),
+  )).map((r) => [r.ws, Number(r.n)]));
   let sent = 0, failed = 0, held = 0;
   for (const m of queue) {
     const capped = m.kind !== "reply";
     if (capped && limitLeft <= 0) continue;
     const l = await get<Lead>("SELECT * FROM leads WHERE id = ?", m.lead_id);
     if (!l) continue;
+    const ws = l.workspace || "main";
+    if (capped && ws !== "main" && (perWs.get(ws) ?? 0) >= env.workspaceDailyLimit) continue;
     const r = await deliver(l, m, base).catch((e): SendResult => ({ ok: false, error: e instanceof Error ? e.message : String(e) }));
     if (r.ok) {
       await update("lead_messages", m.id, { status: "sent", external_id: r.id, sent_at: now(), error: null });
       await setStatus(l.id, ["new", "drafted"].includes(l.status) ? "contacted" : l.status, { last_contact_at: now() });
-      if (capped) limitLeft--;
+      if (capped) { limitLeft--; perWs.set(ws, (perWs.get(ws) ?? 0) + 1); }
       sent++;
     } else if (r.held) {
       await update("lead_messages", m.id, { error: r.error });

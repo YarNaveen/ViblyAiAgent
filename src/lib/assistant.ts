@@ -1,4 +1,5 @@
 import type { User } from "./auth";
+import { wsOf } from "./workspace";
 import { inboxConfigured } from "./inbox";
 import { requestApproval } from "./approvals";
 import { can } from "./rbac";
@@ -30,11 +31,11 @@ const first = (u: User) => (u.name || u.email).split(/[\s@]/)[0];
 
 /* --------------------------------- Status --------------------------------- */
 
-export async function snapshot() {
+export async function snapshot(ws = "main") {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const since = today.toISOString();
-  const [, jobs, ai, sendingOn, queued] = await Promise.all([recoverResearch(), listJobs(), aiStatus(), sendingEnabled(), queuedCount()]);
+  const [, jobs, ai, sendingOn, queued] = await Promise.all([recoverResearch(), listJobs(ws), aiStatus(), sendingEnabled(), queuedCount()]);
   const source = discoverySource();
   // The database may be far from the server, so every round trip counts: one query per table
   // (conditional sums) instead of one query per number.
@@ -54,14 +55,14 @@ export async function snapshot() {
       ${sum("status IN ('replied','interested','onboarded','not_interested')")} answered,
       ${sum("email != ''")} with_email,
       ${sum("status IN ('not_interested','unsubscribed')")} lost
-      FROM leads`, since),
+      FROM leads WHERE workspace = ?`, since, ws),
     get<Record<string, number | string | null>>(`SELECT
       COUNT(DISTINCT CASE WHEN status = 'draft' AND direction = 'out' AND needs_human = 0 THEN lead_id END) drafts,
       COUNT(DISTINCT CASE WHEN needs_human = 1 AND status = 'draft' THEN lead_id END) attention,
       ${sum("author = 'ai-reply' AND status = 'sent'")} ai_replies,
       ${sum("direction = 'out' AND status = 'sent'")} out_sent,
       ${sum("direction = 'in'")} received
-      FROM lead_messages`),
+      FROM lead_messages WHERE lead_id IN (SELECT id FROM leads WHERE workspace = ?)`, ws),
     get<Record<string, number | string | null>>("SELECT (SELECT COUNT(*) FROM demo_media) demos, (SELECT COUNT(*) FROM approvals WHERE status = 'pending') approvals"),
     sentToday(),
   ]);
@@ -95,7 +96,7 @@ function greetingWord(hour: number) {
 
 /** The opening briefing: greeting, what happened, what needs you, systems check. */
 export async function briefing(user: User, hour: number) {
-  const s = await snapshot();
+  const s = await snapshot(wsOf(user));
   const name = first(user);
   const hello = `${greetingWord(hour)}, ${name}.`;
   const priorities: Card[] = [];
@@ -247,7 +248,8 @@ function splitLocation(loc: string) {
 const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 
 export async function command(user: User, text: string, history: ChatTurn[] = []): Promise<Reply> {
-  const s = await snapshot();
+  const ws = wsOf(user);
+  const s = await snapshot(ws);
   let it = parseRules(text);
   if ((await llmAvailable()) && (it.intent === "chat" || it.intent === "discover")) {
     try { it = await parseLLM(text, history, s); } catch { /* keep rule result */ }
@@ -268,7 +270,7 @@ export async function command(user: User, text: string, history: ChatTurn[] = []
       if (!it.category || !it.location) return { reply: "Tell me the type of business and the place, for example: find bakeries in Kukatpally, Hyderabad.", speak: "Which type of business, and where?" };
       const loc = splitLocation(it.location);
       const category = titleCase(it.category);
-      const job = await setJobStatus((await createJob(user.id, { country: loc.country, state: loc.state, city: loc.city, categories: [category], keywords: "", filters: {}, perCategory: Math.min(60, it.count || 20) })).id, "start", user.id);
+      const job = await setJobStatus((await createJob(user.id, ws, { country: loc.country, state: loc.state, city: loc.city, categories: [category], keywords: "", filters: {}, perCategory: Math.min(60, it.count || 20) })).id, "start", user.id, ws);
       const src = discoverySource();
       const sample = src === "demo" ? " I'm using sample businesses (DISCOVERY_SOURCE=demo)." : src === "osm" ? " I'm using OpenStreetMap, which is free." : "";
       return {
@@ -279,33 +281,33 @@ export async function command(user: User, text: string, history: ChatTurn[] = []
     }
     case "research": {
       const k = Math.min(50, it.count || 5);
-      const ids = (await all<{ id: string }>("SELECT id FROM leads WHERE status = 'new' AND research_status = 'none' ORDER BY score DESC, created_at DESC LIMIT ?", k)).map((r) => r.id);
+      const ids = (await all<{ id: string }>("SELECT id FROM leads WHERE workspace = ? AND status = 'new' AND research_status = 'none' ORDER BY score DESC, created_at DESC LIMIT ?", ws, k)).map((r) => r.id);
       if (!ids.length) return { reply: "There are no new, unresearched businesses. Start a discovery first, for example: find salons in Guntur.", speak: "Nothing new to research. Shall I discover some businesses first?" };
       const { queued } = await requestResearch(ids, user.id);
       return { reply: `Researching the top ${queued} new businesses by fit score. I read their listing and their own website, and mark every finding as verified or assumption. Reports appear in Vendors as each one finishes.`, speak: `Researching ${plural(queued, "business", "businesses")} now. I'll mark every finding as verified or assumption.`, actions: [{ label: "Open Vendors", href: "/leads" }] };
     }
     case "draft": {
       const k = Math.min(20, it.count || 5);
-      const ids = (await all<{ id: string }>("SELECT id FROM leads WHERE status = 'new' AND research_status = 'done' ORDER BY score DESC LIMIT ?", k)).map((r) => r.id);
+      const ids = (await all<{ id: string }>("SELECT id FROM leads WHERE workspace = ? AND status = 'new' AND research_status = 'done' ORDER BY score DESC LIMIT ?", ws, k)).map((r) => r.id);
       if (!ids.length) return { reply: "No researched businesses are waiting for a message. Say “research the top 5” first.", speak: "Nothing researched is waiting. Shall I research some first?" };
       const r = await draftForLeads(ids);
       return { reply: `I wrote ${plural(r.drafted, "message")}. They're waiting for your approval in Vendors; nothing has been sent.${r.errors.length ? ` ${r.errors.length} failed.` : ""}`, speak: `${plural(r.drafted, "message")} written and waiting for your approval. Nothing has been sent.`, actions: [{ label: "Review and approve", href: "/leads?status=drafted" }] };
     }
     case "best": {
       const k = Math.min(10, it.count || 5);
-      const rows = await all<{ name: string; category: string; area: string; score: number; status: string; research_status: string; rating: number | null }>("SELECT name, category, area, score, status, research_status, rating FROM leads WHERE status NOT IN ('not_interested','unsubscribed') ORDER BY score DESC, rating DESC LIMIT ?", k);
+      const rows = await all<{ name: string; category: string; area: string; score: number; status: string; research_status: string; rating: number | null }>("SELECT name, category, area, score, status, research_status, rating FROM leads WHERE workspace = ? AND status NOT IN ('not_interested','unsubscribed') ORDER BY score DESC, rating DESC LIMIT ?", ws, k);
       if (!rows.length) return { reply: "No businesses yet. Try: find restaurants in Hyderabad.", speak: "Your pipeline is empty. Shall I find some businesses?" };
       return { reply: `Your top ${rows.length} by fit score:`, speak: `Your strongest lead is ${rows[0].name.replace(/ \(sample\)$/, "")}, scoring ${rows[0].score}.`, cards: rows.map((r) => ({ title: `${r.name} · ${r.score}`, lines: [`${r.category} · ${r.area}${r.rating ? ` · ${r.rating}★` : ""} · ${r.status.replace(/_/g, " ")}${r.research_status === "done" ? " · researched" : ""}`], href: "/leads", tone: "info" as const })) };
     }
     case "jobs": {
-      const jobs = (await listJobs()).slice(0, 6);
+      const jobs = (await listJobs(ws)).slice(0, 6);
       if (!jobs.length) return { reply: "No discovery jobs yet.", speak: "No discovery jobs yet." };
       return { reply: `Your latest discovery jobs:`, speak: `${plural(s.jobsRunning.length, "job")} running, ${s.jobsPaused.length} paused.`, cards: jobs.map((j) => ({ title: `${j.name}`, lines: [`${j.status} · ${j.found} found · ${j.added} added`], href: "/discovery", tone: j.status === "failed" ? "warn" as const : "info" as const })) };
     }
     case "pause":
     case "resume": {
       const targets = it.intent === "pause" ? s.jobsRunning : s.jobsPaused;
-      for (const j of targets) await setJobStatus(j.id, it.intent, user.id);
+      for (const j of targets) await setJobStatus(j.id, it.intent, user.id, ws);
       const msg = targets.length ? `${it.intent === "pause" ? "Paused" : "Resumed"} ${plural(targets.length, "discovery job")}.` : `No ${it.intent === "pause" ? "running" : "paused"} jobs.`;
       return { reply: msg, speak: msg, actions: [{ label: "Discovery", href: "/discovery" }] };
     }
@@ -314,7 +316,7 @@ export async function command(user: User, text: string, history: ChatTurn[] = []
       return { reply: t.text, speak: t.text, cards: [{ title: t.title, lines: [], href: t.href, tone: "info" }], actions: Object.entries(TOPICS).filter(([k]) => k !== (it.topic || "overview")).slice(0, 4).map(([, v]) => ({ label: v.title, say: `Explain ${v.title.toLowerCase()}` })) };
     }
     case "send": {
-      const drafts = await all<{ id: string }>("SELECT m.id FROM lead_messages m JOIN leads l ON l.id = m.lead_id WHERE m.status = 'draft' AND m.direction = 'out' AND m.needs_human = 0 AND m.channel IN ('email','whatsapp') AND l.demo = 0 ORDER BY m.created_at LIMIT 50");
+      const drafts = await all<{ id: string }>("SELECT m.id FROM lead_messages m JOIN leads l ON l.id = m.lead_id WHERE l.workspace = ? AND m.status = 'draft' AND m.direction = 'out' AND m.needs_human = 0 AND m.channel IN ('email','whatsapp') AND l.demo = 0 ORDER BY m.created_at LIMIT 50", ws);
       if (!drafts.length || !can(user.role, "approve_send")) return { reply: "I never send messages on my own. Open Vendors, read each draft, and press Approve & send.", speak: "For safety, I never send on my own. Please review the drafts in Vendors and approve them.", actions: [{ label: "Review drafts", href: "/leads?status=drafted" }] };
       const title = `Send ${plural(drafts.length, "drafted message")}`;
       const id = await requestApproval({ kind: "request_send", title, payload: { tool: "request_send", input: { message_ids: drafts.map((d) => d.id), reason: "Requested in chat" }, tool_use_id: "" }, requestedBy: user.id });

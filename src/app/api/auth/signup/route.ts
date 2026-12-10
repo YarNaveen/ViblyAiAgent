@@ -5,8 +5,9 @@ import { audit, get, insert, now, run, uid } from "@/lib/db";
 import { clientIp, hit } from "@/lib/rate-limit";
 
 /**
- * Sign-up, step 1: name, email, password. Emails a 6-digit code. The account can't sign in until
- * the code is entered (proves the email is theirs) AND an owner approves it (keeps strangers out).
+ * Sign-up, step 1: name, email, password. Emails a 6-digit code; the account can sign in once the
+ * code is entered (proves the email is theirs). Each new account gets its own empty workspace and
+ * can find, research, write and send; emails go out from the company's sender address.
  */
 export const POST = open(async (req) => {
   if (!(await hasUsers())) throw new HttpError(400, "Create the first (owner) account instead.");
@@ -33,7 +34,7 @@ export const POST = open(async (req) => {
     if (wait > 0) return { ok: true, email, wait };
   } else {
     id = uid("usr_");
-    await insert("users", { id, email, name, password_hash: hashPassword(password), role: "viewer", status: "unverified", created_at: now() });
+    await insert("users", { id, email, name, password_hash: hashPassword(password), role: "operator", status: "unverified", workspace: id, created_at: now() });
   }
   const sent = await sendCodeEmail(email, name, await issueCode(id));
   await audit("system", "auth.signup", id, undefined, { ip, emailed: sent.ok });

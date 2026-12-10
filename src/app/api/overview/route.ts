@@ -1,4 +1,5 @@
 import { authed } from "@/lib/api";
+import { wsOf } from "@/lib/workspace";
 import { snapshot } from "@/lib/assistant";
 import { all } from "@/lib/db";
 import { costSummary } from "@/lib/costs";
@@ -6,7 +7,8 @@ import { costSummary } from "@/lib/costs";
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 10000) / 100 : 0);
 
 /** Overview dashboard: KPIs, 14-day outreach activity, pipeline and top vendors. Read-only. */
-export const GET = authed(async () => {
+export const GET = authed(async ({ user }) => {
+  const ws = wsOf(user);
   // Last 14 days, oldest first.
   const days: { day: string; out: number; in: number }[] = [];
   for (let i = 13; i >= 0; i--) {
@@ -17,13 +19,13 @@ export const GET = authed(async () => {
   }
   // Everything in parallel: the database is far away, so waiting on queries one by one is slow.
   const [s, rows, top, costs] = await Promise.all([
-    snapshot(),
+    snapshot(ws),
     all<{ d: string; direction: string; c: number }>(
-      "SELECT substr(created_at,1,10) d, direction, COUNT(*) c FROM lead_messages WHERE created_at >= ? AND status IN ('sent','received') GROUP BY d, direction",
-      days[0]!.day,
+      "SELECT substr(m.created_at,1,10) d, m.direction, COUNT(*) c FROM lead_messages m JOIN leads l ON l.id = m.lead_id WHERE l.workspace = ? AND m.created_at >= ? AND m.status IN ('sent','received') GROUP BY d, m.direction",
+      ws, days[0]!.day,
     ),
     all<{ id: string; name: string; category: string; area: string; status: string; score: number; rating: number | null }>(
-      "SELECT id, name, category, area, status, score, rating FROM leads WHERE status NOT IN ('unsubscribed','not_interested') ORDER BY score DESC, updated_at DESC LIMIT 5",
+      "SELECT id, name, category, area, status, score, rating FROM leads WHERE workspace = ? AND status NOT IN ('unsubscribed','not_interested') ORDER BY score DESC, updated_at DESC LIMIT 5", ws,
     ),
     costSummary(),
   ]);

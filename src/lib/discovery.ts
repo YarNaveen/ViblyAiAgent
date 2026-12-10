@@ -11,7 +11,7 @@ import { aiSearchSource, discoverySource, enrich, googleMapsLink, searchPage, ty
 export type Filters = { website: "any" | "has" | "none"; social: "any" | "has" | "none"; minRating: number | null; minReviews: number | null; maxReviews: number | null };
 export type JobStatus = "draft" | "running" | "paused" | "completed" | "failed" | "cancelled";
 export type DiscoveryJob = {
-  id: string; created_by: string; name: string; country: string; state: string; city: string; categories: string; keywords: string; filters: string;
+  id: string; created_by: string; workspace?: string; name: string; country: string; state: string; city: string; categories: string; keywords: string; filters: string;
   per_category: number; status: JobStatus; cursor: string; found: number; added: number; skipped: number; filtered: number; error: string | null;
   created_at: string; started_at: string | null; finished_at: string | null; updated_at: string;
 };
@@ -29,12 +29,12 @@ export const jobView = (j: DiscoveryJob) => ({
 });
 const getJob = (id: string) => get<DiscoveryJob>("SELECT * FROM discovery_jobs WHERE id = ?", id);
 
-export async function createJob(userId: string, input: { name?: string; country: string; state: string; city: string; categories: string[]; keywords: string; filters: Partial<Filters>; perCategory: number }) {
+export async function createJob(userId: string, workspace: string, input: { name?: string; country: string; state: string; city: string; categories: string[]; keywords: string; filters: Partial<Filters>; perCategory: number }) {
   const id = uid("dj_");
   const t = now();
   const where = [input.city, input.state, input.country].filter(Boolean).join(", ");
   await insert("discovery_jobs", {
-    id, created_by: userId, name: input.name || `${input.categories.slice(0, 2).join(", ")}${input.categories.length > 2 ? ` +${input.categories.length - 2}` : ""} · ${where}`,
+    id, created_by: userId, workspace, name: input.name || `${input.categories.slice(0, 2).join(", ")}${input.categories.length > 2 ? ` +${input.categories.length - 2}` : ""} · ${where}`,
     country: input.country, state: input.state, city: input.city, categories: input.categories, keywords: input.keywords,
     filters: { ...DEFAULT_FILTERS, ...input.filters }, per_category: Math.max(1, Math.min(500, input.perCategory || 20)), status: "draft",
     cursor: { cat: 0, taken: 0 }, created_at: t, updated_at: t,
@@ -43,9 +43,9 @@ export async function createJob(userId: string, input: { name?: string; country:
   return (await getJob(id))!;
 }
 
-export async function setJobStatus(id: string, action: "start" | "pause" | "resume" | "cancel", userId: string) {
+export async function setJobStatus(id: string, action: "start" | "pause" | "resume" | "cancel", userId: string, workspace?: string) {
   const j = await getJob(id);
-  if (!j) throw new Error("Job not found");
+  if (!j || (workspace && (j.workspace || "main") !== workspace)) throw new Error("Job not found");
   const t = now();
   if ((action === "start" || action === "resume") && ["draft", "paused", "failed"].includes(j.status)) await update("discovery_jobs", id, { status: "running", error: null, started_at: j.started_at || t, updated_at: t });
   else if (action === "pause" && j.status === "running") await update("discovery_jobs", id, { status: "paused", updated_at: t });
@@ -107,9 +107,10 @@ async function runUnit(job: DiscoveryJob) {
     const page = await searchPage(textQuery, category, Math.min(20, job.per_category - cur.taken), cur.token);
     for (const b of page.items) {
       counts.found++;
-      if (await get("SELECT id FROM leads WHERE place_id = ?", b.place_id)) { counts.skipped++; continue; }
+      const ws = job.workspace || "main";
+      if (await get("SELECT id FROM leads WHERE workspace = ? AND place_id = ?", ws, b.place_id)) { counts.skipped++; continue; }
       // The same business found by another source (map listing, web search, OpenStreetMap).
-      if (await get("SELECT id FROM leads WHERE lower(name) = lower(?) AND city = ?", b.name, job.city)) { counts.skipped++; continue; }
+      if (await get("SELECT id FROM leads WHERE workspace = ? AND lower(name) = lower(?) AND city = ?", ws, b.name, job.city)) { counts.skipped++; continue; }
       if (!passesBasic(b, f)) { counts.filtered++; continue; }
       const e: Enrichment = await enrich(b).catch((): Enrichment => ({ email: "", phone: b.phone, socials: {}, gaps: [], score: 30, siteOk: false, confidence: aiSearchSource(b.source) && b.phone ? "search_only" : b.phone ? "listing" : "none", verifiedAt: null }));
       const hasSocial = Boolean(e.socials.instagram || e.socials.facebook || e.socials.youtube);
@@ -137,7 +138,7 @@ async function insertDiscoveredLead(b: FoundBusiness, e: Enrichment, job: Discov
   const t = now();
   const suppressed = Boolean(e.email && await get("SELECT email FROM outreach_suppressions WHERE email = ?", e.email.toLowerCase()));
   await insert("leads", {
-    id: uid("ld_"), created_by: job.created_by, job_id: job.id, search: `${category} · ${[job.city, job.state, job.country].filter(Boolean).join(", ")}`,
+    id: uid("ld_"), created_by: job.created_by, workspace: job.workspace || "main", job_id: job.id, search: `${category} · ${[job.city, job.state, job.country].filter(Boolean).join(", ")}`,
     place_id: b.place_id, name: b.name, category: b.category || category, industry: b.industry, address: b.address, area: b.area || job.city,
     country: job.country, state: job.state, city: job.city, phone: e.phone || b.phone, email: e.email, website: b.website, maps_url: b.maps_url.includes("google.com/maps") ? b.maps_url : googleMapsLink(b),
     rating: b.rating, reviews: b.reviews, description: b.description, socials: e.socials, gaps: e.gaps, score: e.score,
@@ -147,7 +148,7 @@ async function insertDiscoveredLead(b: FoundBusiness, e: Enrichment, job: Discov
   });
 }
 
-export async function listJobs() {
+export async function listJobs(workspace: string) {
   void kickDiscovery(); // resumes running jobs after a server restart
-  return (await all<DiscoveryJob>("SELECT * FROM discovery_jobs ORDER BY created_at DESC LIMIT 100")).map(jobView);
+  return (await all<DiscoveryJob>("SELECT * FROM discovery_jobs WHERE workspace = ? ORDER BY created_at DESC LIMIT 100", workspace)).map(jobView);
 }

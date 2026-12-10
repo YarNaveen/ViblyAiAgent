@@ -1,4 +1,6 @@
 import type { User } from "../auth";
+import { approvalInWorkspace } from "../approvals";
+import { wsOf } from "../workspace";
 import { all, audit, get, insert, now, parseJson, run, uid, update } from "../db";
 import { aiStatus, aiTurn, AiUnavailableError, normalizeHistory, provider, toolItem, userItem, assistantItem, type ChatItem, type ToolCall, type ToolResult } from "../ai";
 import { ASSISTANT_NAME } from "../config";
@@ -247,6 +249,7 @@ export async function resumeRun(user: User, runId: string, base: string, emit: E
  * once all of its requests are decided (only if AI is available; otherwise it just reports).
  */
 export async function decideAndResume(user: User, approvalId: string, decision: "approved" | "rejected", base: string, emit: Emit = () => {}): Promise<{ reply: string; pending: Pending[] }> {
+  if (!(await approvalInWorkspace(approvalId, wsOf(user)))) return { reply: "I couldn't find that request.", pending: [] };
   const a = await decide(approvalId, decision, user.id);
   if (!a) return { reply: "That request was already handled.", pending: [] };
   const payload = parseJson<{ tool: string; input: unknown; tool_use_id: string }>(a.payload, { tool: "", input: {}, tool_use_id: "" });

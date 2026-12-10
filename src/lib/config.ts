@@ -48,6 +48,8 @@ export const env = {
   outreachAddress: process.env.OUTREACH_ADDRESS || "",
   /** Resend's free plan allows 100 emails a day; stay safely under it. */
   outreachDailyLimit: Math.min(num(process.env.OUTREACH_DAILY_LIMIT, 40), 100),
+  /** Daily cap for each self-signed-up workspace, so one account can't use the whole shared limit. */
+  workspaceDailyLimit: Math.max(1, num(process.env.OUTREACH_WORKSPACE_DAILY_LIMIT, 15)),
   /**
    * Master switch for anything leaving the server (email, WhatsApp). Off by default: approved
    * messages wait in the queue until an owner turns sending on. Can be changed in the app.

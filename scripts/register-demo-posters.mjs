@@ -60,13 +60,15 @@ const vdir = new URL("../public/demo-videos/", import.meta.url);
 const videos = fs.existsSync(vdir) ? fs.readdirSync(vdir).filter((f) => /\.mp4$/i.test(f)).sort() : [];
 let videosAdded = 0;
 for (const f of videos) {
-  const industry = f.toLowerCase().replace(/[-_ ]?\d*\.mp4$/, "").replace(/-/g, "_");
-  const type = LABEL[industry] ? industry : "general";
+  // "salon-men-2.mp4" → salon; "real_estate-1.mp4" → real_estate; anything else → general.
+  const lower = f.toLowerCase();
+  const type = Object.keys(LABEL).sort((a, b) => b.length - a.length).find((k) => lower.startsWith(k)) || "general";
+  const detail = lower.slice(type === "general" ? 0 : type.length).replace(/\.mp4$/, "").replace(/[-_]+/g, " ").replace(/\d+/g, "").trim();
   const path = `public:demo-videos/${f}`;
   const [row] = await sql`SELECT id FROM demo_media WHERE path = ${path}`;
   if (row) continue;
   await sql`INSERT INTO demo_media (id, title, industry, kind, path, mime, size, resource, link, created_at)
-    VALUES (${"dm_" + crypto.randomUUID().replace(/-/g, "").slice(0, 20)}, ${`${LABEL[type]} video (AI-generated)`}, ${type}, 'video', ${path}, 'video/mp4', ${fs.statSync(new URL(f, vdir)).size}, 'video', '', ${new Date().toISOString()})`;
+    VALUES (${"dm_" + crypto.randomUUID().replace(/-/g, "").slice(0, 20)}, ${`${LABEL[type]}${detail ? ` (${detail})` : ""} video · AI-generated`}, ${type}, 'video', ${path}, 'video/mp4', ${fs.statSync(new URL(f, vdir)).size}, 'video', '', ${new Date().toISOString()})`;
   videosAdded++;
 }
 

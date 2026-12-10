@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { authed, param, parseBody, HttpError } from "@/lib/api";
-import { issueToken, sendAccountEmail, sendApprovedEmail } from "@/lib/accounts";
+import { issueToken, sendAccountEmail } from "@/lib/accounts";
 import { audit, get, run } from "@/lib/db";
 import { baseUrl } from "@/lib/outreach";
 
@@ -11,20 +11,13 @@ async function member(id: string) {
   return m;
 }
 
-const Patch = z.object({ role: z.enum(["admin", "operator", "viewer"]).optional(), resend: z.boolean().optional(), approve: z.boolean().optional(), signOutEverywhere: z.boolean().optional() });
+const Patch = z.object({ role: z.enum(["admin", "operator", "viewer"]).optional(), resend: z.boolean().optional(), signOutEverywhere: z.boolean().optional() });
 
 /** Change someone's role, sign them out everywhere, or send them a new set-password link (owner only). */
 export const PATCH = authed(async ({ req, params, user }) => {
   const m = await member(param(params, "id"));
   const b = await parseBody(req, Patch);
   if (m.role === "owner") throw new HttpError(400, "The owner's account can't be changed here");
-  if (b.approve) {
-    if (m.status !== "pending") throw new HttpError(400, "This account isn't waiting for approval");
-    await run("UPDATE users SET status = 'active', role = ? WHERE id = ?", b.role || "viewer", m.id);
-    await audit("user", "team.approve", user.id, m.id, { role: b.role || "viewer" });
-    await sendApprovedEmail(m.email, m.name, `${baseUrl(req)}/login`).catch(() => undefined);
-    return { ok: true };
-  }
   if (b.role) {
     // A new role takes effect at once: their current sessions are signed out.
     await run("UPDATE users SET role = ?, session_version = ? WHERE id = ?", b.role, (Number(m.session_version) || 0) + 1, m.id);

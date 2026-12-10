@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { sendEmail } from "./channels";
 import { env } from "./config";
-import { all, get, insert, now, run, uid } from "./db";
+import { get, insert, now, run, uid } from "./db";
 
 /**
  * One-time links for team accounts: "set your password" for a new member (invite, 7 days) and
@@ -86,9 +86,6 @@ export async function checkCode(userId: string, code: string): Promise<"ok" | "w
   return Number(c.attempts) + 1 >= CODE_TRIES ? "too_many" : "wrong";
 }
 
-const plainEmail = (to: string, subject: string, lines: string[]) =>
-  sendEmail({ to, subject, text: lines.join("\n"), html: lines.map((l) => (l ? `<p>${esc(l)}</p>` : "")).join(""), system: true });
-
 export const sendCodeEmail = (to: string, name: string, code: string) =>
   sendEmail({
     to, subject: `${code} is your ${env.outreachCompany} code`, system: true,
@@ -97,10 +94,4 @@ export const sendCodeEmail = (to: string, name: string, code: string) =>
   });
 
 /** Tells the owners that a verified sign-up is waiting for them. */
-export async function notifyOwners(name: string, email: string, link: string) {
-  const owners = await all<{ email: string }>("SELECT email FROM users WHERE role = 'owner' AND status = 'active'");
-  for (const o of owners) await plainEmail(o.email, `${name} wants to join ${env.outreachCompany}`, [`${name} (${email}) signed up and verified their email.`, "", `Approve or decline in Settings > Team: ${link}`]);
-}
 
-export const sendApprovedEmail = (to: string, name: string, link: string) =>
-  plainEmail(to, `You're in: ${env.outreachCompany}`, [`Hi ${name},`, "", `Your account has been approved. Sign in here: ${link}`]);

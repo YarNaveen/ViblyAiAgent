@@ -100,7 +100,7 @@ const ADDED_COLUMNS: [string, string][] = [
   ["leads", "whatsapp TEXT NOT NULL DEFAULT ''"], ["leads", "followups INTEGER NOT NULL DEFAULT 0"],
   // Existing accounts become owners; new teammates get the role chosen when they are added.
   ["users", "role TEXT NOT NULL DEFAULT 'owner'"], ["users", "session_version INTEGER NOT NULL DEFAULT 0"],
-  // Sign-up: "unverified" until the email code is entered, "pending" until an owner approves, then "active".
+  // Sign-up: "unverified" until the email code is entered, then "active" ("pending" is an older state, treated as active at sign-in).
   ["users", "status TEXT NOT NULL DEFAULT 'active'"], ["users", "email_verified_at TEXT"],
   ["lead_messages", "approved_by TEXT"], ["lead_messages", "approved_at TEXT"], ["lead_messages", "kind TEXT NOT NULL DEFAULT 'first'"],
   // Agent tasks: which provider ran them, a title, progress, and a cancel flag checked between steps.

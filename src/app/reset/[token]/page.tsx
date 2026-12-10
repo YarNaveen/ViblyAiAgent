@@ -2,9 +2,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { use, useEffect, useState } from "react";
-import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2, Lock } from "lucide-react";
 import { api } from "@/lib/client";
-import { AuthShell, authButton, authInput, authLabel, authLink } from "@/components/auth-shell";
+import { AuthShell, AuthTitle, authButton, authIcon, authInput, authLabel, authLink } from "@/components/auth-shell";
 import type { Mood } from "@/components/friday-stage";
 
 type Info = { email: string; name: string; purpose: "invite" | "reset" };
@@ -61,30 +61,30 @@ export default function ResetPage({ params }: { params: Promise<{ token: string 
   const title = bad ? "Link expired" : info?.purpose === "invite" ? "Set your password" : "New password";
   return (
     <AuthShell mood={mood} say={say}>
-      <h1 className="mt-6 text-center font-[family-name:var(--font-bebas)] text-[46px] uppercase leading-none tracking-[.02em]">{title}</h1>
+      <AuthTitle eyebrow={bad ? "Account help" : info?.purpose === "invite" ? "Welcome" : "Account help"} title={title}
+        sub={bad ? bad : info ? <>For <b className="text-[#18181b]">{info.email}</b></> : undefined} />
       {bad ? (
-        <div className="mt-6 space-y-4 text-center">
-          <p className="text-[13.5px] text-[#52525b]">{bad}</p>
+        <div className="mt-7 space-y-4 text-center">
           <Link href="/login" className={`${authButton}`}>Go to sign in</Link>
           <p className="text-[12.5px] text-[#71717a]">On the sign-in page, use Forgot password? to get a new link.</p>
         </div>
       ) : !info ? <div className="grid place-items-center py-16"><Loader2 className="size-6 animate-spin text-[#2563eb]" /></div> : (
         <>
-          <p className="mt-2 text-center text-[13.5px] text-[#52525b]">For <b className="text-[#18181b]">{info.email}</b></p>
-          <form onSubmit={(e) => void submit(e)} className="mt-7 space-y-4">
+          <form onSubmit={(e) => void submit(e)} className="mt-8 space-y-4">
             <div>
               <label className={authLabel} htmlFor="pw1">New password</label>
               <div className="relative">
-                <input id="pw1" className={`${authInput} pr-11`} required type={show ? "text" : "password"} autoComplete="new-password" minLength={8} placeholder="At least 8 characters" value={pw.a} onChange={onPw("a")} onFocus={() => { setMood(show ? "peek" : "password"); setSay(show ? "I'm trying not to look 👀" : "I'm not looking! 🙈"); }} />
+                <input id="pw1" className={authInput.replace("pr-4", "pr-12")} required type={show ? "text" : "password"} autoComplete="new-password" minLength={8} placeholder="At least 8 characters" value={pw.a} onChange={onPw("a")} onFocus={() => { setMood(show ? "peek" : "password"); setSay(show ? "I'm trying not to look 👀" : "I'm not looking! 🙈"); }} />
+                <Lock className={authIcon} />
                 <button type="button" aria-label={show ? "Hide password" : "Show password"} onMouseDown={(e) => e.preventDefault()} onClick={() => setShow(!show)}
-                  className="absolute right-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-[8px] text-[#6b7280] hover:bg-white hover:text-[#111827]">
+                  className="absolute right-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-[8px] text-[#6b7280] hover:bg-[#f1f5f9] hover:text-[#111827]">
                   {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                 </button>
               </div>
             </div>
             <div>
               <label className={authLabel} htmlFor="pw2">Type it again</label>
-              <input id="pw2" className={authInput} required type={show ? "text" : "password"} autoComplete="new-password" minLength={8} placeholder="Same password again" value={pw.b} onChange={onPw("b")} onFocus={() => { setMood(show ? "peek" : "password"); setSay("I'm not looking! 🙈"); }} />
+              <div className="relative"><input id="pw2" className={authInput} required type={show ? "text" : "password"} autoComplete="new-password" minLength={8} placeholder="Same password again" value={pw.b} onChange={onPw("b")} onFocus={() => { setMood(show ? "peek" : "password"); setSay("I'm not looking! 🙈"); }} /><Lock className={authIcon} /></div>
             </div>
             {error && <p className="rounded-[10px] bg-rose-50 px-4 py-2.5 text-[13px] text-rose-700">{error}</p>}
             <button type="submit" disabled={busy} className={authButton}>{busy && <Loader2 className="size-4 animate-spin" />}{info.purpose === "invite" ? "Set password and sign in" : "Save and sign in"}</button>

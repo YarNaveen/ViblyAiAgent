@@ -256,7 +256,6 @@ function TeamSection({ meId }: { meId: string }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [link, setLink] = useState<{ email: string; url: string } | null>(null);
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
-  const [approveRole, setApproveRole] = useState<Record<string, string>>({});
   const run = async (key: string, fn: () => Promise<unknown>) => {
     setBusy(key);
     try { await fn(); } catch (e) { toast(e instanceof Error ? e.message : "Something went wrong", "error"); } finally { setBusy(null); void team.reload(); }
@@ -275,16 +274,7 @@ function TeamSection({ meId }: { meId: string }) {
     setLink({ email: m.email, url: r.link });
     toast(r.emailed ? `Password link emailed to ${m.email}` : "Email couldn't be sent. Copy the link below.", r.emailed ? "ok" : "error");
   });
-  const approve = (m: Member) => run(`approve-${m.id}`, async () => {
-    await api(`/api/team/${m.id}`, { method: "PATCH", body: { approve: true, role: approveRole[m.id] || "viewer" } });
-    toast(`${m.name || m.email} can now sign in`, "ok");
-  });
-  const decline = (m: Member) => run(`decline-${m.id}`, async () => {
-    await api(`/api/team/${m.id}`, { method: "DELETE" });
-    toast(`Sign-up from ${m.email} declined`, "ok");
-  });
-  const pending = team.data?.users.filter((m) => m.status === "pending") ?? [];
-  const members = team.data?.users.filter((m) => m.status !== "pending") ?? [];
+  const members = team.data?.users ?? [];
   const copy = async (url: string) => { try { await navigator.clipboard.writeText(url); toast("Link copied", "ok"); } catch { toast("Couldn't copy. Select the link and copy it.", "error"); } };
   return (
     <section className={cx(SURFACE, "p-5")}>
@@ -304,25 +294,6 @@ function TeamSection({ meId }: { meId: string }) {
           <span className="shrink-0 text-muted">Link for {link.email}:</span>
           <code className="min-w-0 flex-1 truncate">{link.url}</code>
           <Button size="sm" variant="secondary" icon={<Copy className="size-3.5" />} onClick={() => void copy(link.url)}>Copy</Button>
-        </div>
-      )}
-      {pending.length > 0 && (
-        <div className="mt-4 rounded-[12px] border border-amber-200 bg-amber-50/60 p-3">
-          <p className="text-[13px] font-semibold text-amber-900">Waiting for your approval ({pending.length})</p>
-          <p className="text-[12px] text-amber-800/80">These people signed up and confirmed their email. Pick a role and approve, or decline.</p>
-          <div className="mt-2 divide-y divide-amber-200/70">
-            {pending.map((m) => (
-              <div key={m.id} className="flex flex-wrap items-center gap-2 py-2 text-[13px]">
-                <span className="min-w-0 flex-1"><span className="font-medium">{m.name}</span><span className="block truncate text-[12px] text-muted">{m.email}</span></span>
-                <Select className="h-8 w-32 text-[12.5px]" value={approveRole[m.id] || "viewer"} aria-label={`Role for ${m.email}`}
-                  onChange={(e) => setApproveRole({ ...approveRole, [m.id]: e.target.value })}>
-                  <option value="viewer">Viewer</option><option value="operator">Operator</option><option value="admin">Admin</option>
-                </Select>
-                <Button size="sm" loading={busy === `approve-${m.id}`} onClick={() => void approve(m)}>Approve</Button>
-                <Button size="sm" variant="ghost" loading={busy === `decline-${m.id}`} onClick={() => void decline(m)}>Decline</Button>
-              </div>
-            ))}
-          </div>
         </div>
       )}
       <div className="mt-3 divide-y divide-line/60">

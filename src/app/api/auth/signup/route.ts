@@ -23,7 +23,7 @@ export const POST = open(async (req) => {
 
   const existing = await get<{ id: string; status: string }>("SELECT id, status FROM users WHERE email = ?", email);
   if (existing && existing.status !== "unverified") {
-    throw new HttpError(409, existing.status === "pending" ? "This email is already signed up and waiting for the owner's approval." : "That email already has an account. Sign in, or use Forgot password.", existing.status === "pending" ? "pending" : "exists");
+    throw new HttpError(409, "That email already has an account. Sign in, or use Forgot password.", "exists");
   }
   let id = existing?.id;
   if (id) {

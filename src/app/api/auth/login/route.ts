@@ -1,7 +1,7 @@
 import { open, body, str, HttpError, ok } from "@/lib/api";
 import { createSessionToken, sessionCookie, verifyPassword } from "@/lib/auth";
 import { env } from "@/lib/config";
-import { audit, get } from "@/lib/db";
+import { audit, get, run } from "@/lib/db";
 import { clearLimit, clientIp, hit } from "@/lib/rate-limit";
 import { codeCooldown, issueCode, sendCodeEmail } from "@/lib/accounts";
 
@@ -24,7 +24,8 @@ export const POST = open(async (req) => {
     if ((await codeCooldown(u.id)) === 0) await sendCodeEmail(email, u.name, await issueCode(u.id));
     throw new HttpError(403, "Please confirm your email first. We've sent you a 6-digit code.", "unverified");
   }
-  if (u.status === "pending") throw new HttpError(403, "Your account is waiting for the owner's approval. You'll get an email when it's ready.", "pending");
+  // Older sign-ups that were waiting for approval: their email is confirmed, so they're in.
+  if (u.status === "pending") await run("UPDATE users SET status = 'active' WHERE id = ?", u.id);
   const remember = b.remember !== false;
   await audit("user", "auth.login", u.id, undefined, { ip, remember });
   return ok({ ok: true, name: u.name }, { headers: { "Set-Cookie": sessionCookie(createSessionToken(u.id, Number(u.session_version) || 0, remember ? 30 : 1), remember) } });

@@ -10,7 +10,7 @@ import crypto from "node:crypto";
 /** Team members (owner only). New people get an email link to set their own password. */
 export const GET = authed(async () => ({
   // Waiting sign-ups first; unverified ones (email code not entered yet) are not shown.
-  users: await all("SELECT id, email, name, role, status, created_at FROM users WHERE status <> 'unverified' ORDER BY CASE WHEN status = 'pending' THEN 0 ELSE 1 END, created_at"),
+  users: await all("SELECT id, email, name, role, status, created_at FROM users WHERE status <> 'unverified' ORDER BY created_at"),
   roles: ROLES,
 }), "team");
 
@@ -23,7 +23,7 @@ const NewUser = z.object({
 export const POST = authed(async ({ req, user }) => {
   const b = await parseBody(req, NewUser);
   const had = await get<{ status: string }>("SELECT status FROM users WHERE email = ?", b.email);
-  if (had?.status === "pending") throw new HttpError(409, "That person already signed up. Approve them in the list below.");
+  if (had?.status === "pending") throw new HttpError(409, "That person already has an account.");
   if (had?.status === "unverified") await run("DELETE FROM users WHERE email = ? AND status = 'unverified'", b.email);
   else if (had) throw new HttpError(409, "That email is already on the team");
   const id = uid("usr_");

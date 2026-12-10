@@ -1,7 +1,6 @@
 import { open, body, str, HttpError } from "@/lib/api";
-import { checkCode, codeCooldown, issueCode, notifyOwners, sendCodeEmail } from "@/lib/accounts";
+import { checkCode, codeCooldown, issueCode, sendCodeEmail } from "@/lib/accounts";
 import { audit, get, now, run } from "@/lib/db";
-import { baseUrl } from "@/lib/outreach";
 import { clientIp, hit } from "@/lib/rate-limit";
 
 type U = { id: string; name: string; status: string };
@@ -17,8 +16,7 @@ export const POST = open(async (req) => {
   const email = str(b.email, 200).toLowerCase();
   const u = await get<U>("SELECT id, name, status FROM users WHERE email = ?", email);
   if (!u || u.status !== "unverified") {
-    if (u?.status === "pending") return { ok: true, status: "pending" };
-    if (u?.status === "active") return { ok: true, status: "active" };
+    if (u?.status === "pending" || u?.status === "active") return { ok: true, status: "active" };
     throw new HttpError(400, "We couldn't find that sign-up. Please sign up again.");
   }
   if (b.resend) {
@@ -32,8 +30,7 @@ export const POST = open(async (req) => {
   if (r === "wrong") throw new HttpError(400, "That code isn't right. Check the email and try again.", "wrong");
   if (r === "expired") throw new HttpError(400, "That code has expired. Press Resend code for a new one.", "expired");
   if (r === "too_many") throw new HttpError(400, "Too many wrong tries. Press Resend code for a new one.", "too_many");
-  await run("UPDATE users SET status = 'pending', email_verified_at = ? WHERE id = ?", now(), u.id);
+  await run("UPDATE users SET status = 'active', email_verified_at = ? WHERE id = ?", now(), u.id);
   await audit("user", "auth.email_verified", u.id, undefined, { ip });
-  await notifyOwners(u.name, email, `${baseUrl(req)}/settings`).catch(() => undefined);
-  return { ok: true, status: "pending" };
+  return { ok: true, status: "active" };
 });

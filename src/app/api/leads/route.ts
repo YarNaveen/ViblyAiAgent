@@ -2,7 +2,7 @@ import { authed } from "@/lib/api";
 import { all, count } from "@/lib/db";
 import { env } from "@/lib/config";
 import { aiStatus } from "@/lib/ai";
-import { sendingEnabled } from "@/lib/flags";
+import { sendingEnabled, testModeOn } from "@/lib/flags";
 import { recoverResearch } from "@/lib/research";
 import { discoverySource } from "@/lib/outreach/find";
 import { baseUrl, emailConfigured, leadView, queuedCount, sentToday, LEAD_STATUSES, type Lead } from "@/lib/outreach";
@@ -33,6 +33,7 @@ export const GET = authed(async ({ req }) => {
     count("SELECT COUNT(DISTINCT lead_id) n FROM lead_messages WHERE needs_human = 1 AND status = 'draft'"),
     aiStatus(), sendingEnabled(), sentToday(), queuedCount(),
   ]);
+  const test = await testModeOn();
   const firstBy = <T extends { lead_id: string }>(list: T[]) => {
     const m = new Map<string, Omit<T, "lead_id">>();
     for (const { lead_id, ...rest } of list) if (!m.has(lead_id)) m.set(lead_id, rest);
@@ -46,7 +47,7 @@ export const GET = authed(async ({ req }) => {
     const draft = draftBy.get(l.id) ?? null;
     return {
       ...leadView(l), draft, last: lastBy.get(l.id) ?? null,
-      wa: l.demo ? "" : testPhoneRoute(normalizePhone(l.whatsapp || l.phone)),
+      wa: l.demo ? "" : testPhoneRoute(normalizePhone(l.whatsapp || l.phone), test),
       waText: draft?.body ? fillLinks(draft.body, l, base) : "",
     };
   });

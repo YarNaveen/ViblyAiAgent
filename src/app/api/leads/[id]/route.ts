@@ -1,4 +1,5 @@
 import { authed, body, param, str, HttpError } from "@/lib/api";
+import { testModeOn } from "@/lib/flags";
 import { all, audit, get, insert, run, uid, update, now, parseJson } from "@/lib/db";
 import { latestReport } from "@/lib/research";
 import { waLink, normalizePhone, testPhoneRoute } from "@/lib/channels";
@@ -19,14 +20,15 @@ export const GET = authed(async ({ params, req }) => {
   const base = baseUrl(req);
   const details = await get<{ data: string; updated_at: string }>("SELECT data, updated_at FROM vendor_details WHERE lead_id = ?", l.id);
   const consents = await all("SELECT channel, basis, text_version, captured_at, withdrawn_at FROM consents WHERE lead_id = ? ORDER BY captured_at", l.id);
-  const wa = testPhoneRoute(normalizePhone(l.whatsapp || l.phone));
+  const test = await testModeOn();
+  const wa = testPhoneRoute(normalizePhone(l.whatsapp || l.phone), test);
   return {
     lead: leadView(l), messages, research: await latestReport(l.id), consents,
     details: details ? { ...parseJson<Record<string, unknown>>(details.data, {}), updated_at: details.updated_at } : null,
     links: {
       sample: `${base}/s/${l.token}`, join: `${base}/join/${l.token}`, whatsapp: wa && !l.demo ? waLink(wa) : "",
       waTo: l.demo ? "" : wa, websites: websitesBlock(l.category, base),
-      test: env.testMode ? { email: env.testEmail, phone: env.testPhone } : null,
+      test: test ? { email: env.testEmail, phone: env.testPhone } : null,
     },
   };
 });
@@ -105,7 +107,7 @@ export const POST = authed(async ({ params, req, user }) => {
     }
     const r = await approveAndSend([mid!], base, user.id);
     const m = await get<{ status: string; error: string | null }>("SELECT status, error FROM lead_messages WHERE id = ?", mid!);
-    if (m?.status === "sent") return { ok: true, sent: true, note: env.testMode ? `Sent to the test address ${env.testEmail} (test mode)` : `Email sent to ${l.email}` };
+    if (m?.status === "sent") return { ok: true, sent: true, note: (await testModeOn()) ? `Sent to the test address ${env.testEmail} (test mode)` : `Email sent to ${l.email}` };
     if (m?.status === "failed") throw new HttpError(502, m.error || "Could not send");
     return { ok: true, sent: false, note: r.note || "Approved. It will go out when Sending is switched on in Settings." };
   }

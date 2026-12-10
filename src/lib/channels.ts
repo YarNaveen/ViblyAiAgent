@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { testModeOn } from "./flags";
 import { env } from "./config";
 import { recordCost } from "./costs";
 
@@ -42,8 +43,8 @@ async function sendBrevo(m: { to: string; subject: string; text: string; html: s
 }
 
 /** In test mode the real recipient is replaced by the test address (and named in the subject). */
-export function testRoute(to: string, subject: string) {
-  if (!env.testMode) return { to, subject };
+export function testRoute(to: string, subject: string, test = env.testMode) {
+  if (!test) return { to, subject };
   if (!env.testEmail) return null;
   return { to: env.testEmail, subject: `[TEST → ${to}] ${subject}` };
 }
@@ -66,9 +67,10 @@ async function sendSmtp(m: { to: string; subject: string; text: string; html: st
   }
 }
 
-export async function sendEmail(input: { to: string; subject: string; text: string; html: string; oneClick?: string; replyTo?: string }): Promise<SendResult> {
+/** `system` = an email to our own team (sign-in links), never routed by test mode. */
+export async function sendEmail(input: { to: string; subject: string; text: string; html: string; oneClick?: string; replyTo?: string; system?: boolean }): Promise<SendResult> {
   if (!emailConfigured()) return { ok: false, held: true, error: "Email not set up (add BREVO_API_KEY, or SMTP_USER and SMTP_PASS for Gmail)" };
-  const routed = testRoute(input.to, input.subject);
+  const routed = input.system ? { to: input.to, subject: input.subject } : testRoute(input.to, input.subject, await testModeOn());
   if (!routed) return { ok: false, held: true, error: "Test mode is on but OUTREACH_TEST_EMAIL is empty" };
   const m = { ...input, ...routed };
   if (brevoConfigured()) return sendBrevo(m);
@@ -106,11 +108,11 @@ export const normalizePhone = (p: string) => {
  * business messages us (service messages: 1,000 free per number per month).
  */
 /** In test mode WhatsApp goes to the test number instead of the business. */
-export const testPhoneRoute = (to: string) => (env.testMode ? normalizePhone(env.testPhone) : to);
+export const testPhoneRoute = (to: string, test = env.testMode) => (test ? normalizePhone(env.testPhone) : to);
 
 export async function sendWhatsAppText(realTo: string, body: string): Promise<SendResult> {
   if (!whatsappConfigured()) return { ok: false, held: true, error: "WhatsApp Cloud API not set up" };
-  const to = testPhoneRoute(realTo);
+  const to = testPhoneRoute(realTo, await testModeOn());
   if (!to) return { ok: false, held: true, error: "Test mode is on but OUTREACH_TEST_PHONE is empty" };
   const res = await fetch(`https://graph.facebook.com/v21.0/${env.whatsappPhoneId}/messages`, {
     method: "POST",

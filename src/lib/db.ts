@@ -75,6 +75,10 @@ CREATE TABLE IF NOT EXISTS agent_runs (
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS password_tokens (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL, token_hash TEXT UNIQUE NOT NULL, purpose TEXT NOT NULL,
+  expires_at TEXT NOT NULL, used_at TEXT, created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS chat_turns (
   id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, user_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL,
   engine TEXT NOT NULL DEFAULT '', run_id TEXT, created_at TEXT NOT NULL

@@ -1,8 +1,8 @@
 "use client";
 import { useState } from "react";
-import { Activity, AlertTriangle, Bot, Check, ListChecks, RefreshCw, Send, Settings as SettingsIcon, Square, X } from "lucide-react";
+import { Activity, AlertTriangle, Bot, Check, Copy, KeyRound, ListChecks, Mail, RefreshCw, Send, Settings as SettingsIcon, Square, Trash2, Users, X } from "lucide-react";
 import { api, timeAgo, useApi } from "@/lib/client";
-import { Button, Input, PageHeader, SURFACE, cx, useToast } from "@/components/ui";
+import { Button, Input, PageHeader, SURFACE, Select, cx, useToast } from "@/components/ui";
 
 type AiStatus = {
   state: "ready" | "not_configured" | "no_budget" | "budget_used"; message: string; provider: string; providerLabel: string; model: string; configured: boolean;
@@ -10,10 +10,11 @@ type AiStatus = {
   budgetUsd: number; spentUsd: number; prices: { model: string; inputPerMillion: number; outputPerMillion: number };
   estimates: { action: string; usd: number }[]; note: string;
 };
-type Settings = { sendingEnabled: boolean; autoReply: boolean; emailConfigured: boolean };
+type Settings = { sendingEnabled: boolean; autoReply: boolean; emailConfigured: boolean; testMode: boolean; testEmail: string; testPhone: string };
 type System = { database: string; discovery: string; ai: string; email: string; whatsapp: string; storage: string; costs: { totalUsd: number; rows: { provider: string; unit: string; q: number; usd: number; calls: number }[] } };
 type Run = { id: string; title: string; status: string; steps: number; progress: string; error: string | null; updated_at: string };
-type Me = { permissions: string[] };
+type Me = { permissions: string[]; user: { id: string; email: string; name: string; role: string } | null };
+type Member = { id: string; email: string; name: string; role: string; created_at: string };
 type Health = { key: string; label: string; state: "ok" | "warn" | "off" | "error"; detail: string; checkedAt: string };
 const SETUP: Record<string, string[]> = {
   gemini: ["Create a free API key in Google AI Studio (aistudio.google.com/apikey).", "Add GEMINI_API_KEY=… to .env.local on the server and restart the app.", "Optional: add GROQ_API_KEY=… (console.groq.com/keys) as the automatic fallback and for voice."],
@@ -123,6 +124,9 @@ export default function SettingsPage() {
             <Toggle label="Sending" on={st.data.sendingEnabled} disabled={!owner} busy={busy === "send"}
               note={st.data.sendingEnabled ? "On: approved messages go out within the daily limit." : st.data.emailConfigured ? "Off." : "Off. Email is not set up yet, so even when on, emails would be held."}
               onChange={(v) => void save("send", { sendingEnabled: v }, v ? "Sending switched on" : "Sending switched off")} />
+            <Toggle label="Test mode" on={st.data.testMode} disabled={!owner} busy={busy === "test"}
+              note={st.data.testMode ? `On: emails go to ${st.data.testEmail || "(no test email set)"} and WhatsApp opens ${st.data.testPhone ? "+" + st.data.testPhone : "(no test number)"}, not the business.` : "Off: emails and WhatsApp go to the real businesses."}
+              onChange={(v) => void save("test", { testMode: v }, v ? "Test mode on: messages go to your test address" : "Test mode off: messages now go to the real businesses")} />
             <Toggle label="Send replies without review" on={st.data.autoReply} disabled={!owner} busy={busy === "auto"}
               note="Off: replies to businesses are drafted for a person to approve. Recommended: off." onChange={(v) => void save("auto", { autoReply: v }, "Saved")} />
           </div>
@@ -169,6 +173,9 @@ export default function SettingsPage() {
         {sys.data && <p className="mt-3 text-[12px] text-muted">Recorded spending this month: {usd(sys.data.costs.totalUsd)}{sys.data.costs.rows.length ? ` (${sys.data.costs.rows.map((r) => `${r.provider} ${usd(r.usd)}`).join(", ")})` : ""}.</p>}
       </section>
 
+      <PasswordSection />
+      {me.data?.permissions.includes("team") && <TeamSection meId={me.data.user?.id || ""} />}
+
       {/* Tasks */}
       <section className={cx(SURFACE, "p-5")}>
         <p className="flex items-center gap-2 text-[15px] font-semibold"><ListChecks className="size-4" />Your recent AI tasks</p>
@@ -198,5 +205,119 @@ function Toggle({ label, on, note, onChange, disabled, busy }: { label: string; 
       </button>
       <span><span className="font-medium">{label}</span><span className="block text-muted">{note}</span></span>
     </div>
+  );
+}
+
+/** Change your own password. */
+function PasswordSection() {
+  const toast = useToast();
+  const [f, setF] = useState({ current: "", a: "", b: "" });
+  const [busy, setBusy] = useState(false);
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (f.a !== f.b) return toast("The two new passwords don't match", "error");
+    setBusy(true);
+    try {
+      await api("/api/auth/password", { body: { current: f.current, password: f.a } });
+      setF({ current: "", a: "", b: "" });
+      toast("Password changed. Your other devices are signed out.", "ok");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Couldn't change it", "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className={cx(SURFACE, "p-5")}>
+      <p className="flex items-center gap-2 text-[15px] font-semibold"><KeyRound className="size-4" />Your password</p>
+      <form onSubmit={(e) => void save(e)} className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
+        <Input type="password" autoComplete="current-password" required placeholder="Current password" value={f.current} onChange={(e) => setF({ ...f, current: e.target.value })} />
+        <Input type="password" autoComplete="new-password" required minLength={8} placeholder="New password (8+)" value={f.a} onChange={(e) => setF({ ...f, a: e.target.value })} />
+        <Input type="password" autoComplete="new-password" required minLength={8} placeholder="New password again" value={f.b} onChange={(e) => setF({ ...f, b: e.target.value })} />
+        <Button type="submit" loading={busy}>Change password</Button>
+      </form>
+      <p className="mt-2 text-[12px] text-muted">Forgot it? Sign out and use &quot;Forgot password?&quot; on the sign-in page.</p>
+    </section>
+  );
+}
+
+const ROLE_NOTE: Record<string, string> = {
+  admin: "Everything except team and sending switches",
+  operator: "Find, research, write and send messages",
+  viewer: "Can look, can't change or send",
+  owner: "Everything",
+};
+
+/** Owner only: add people (they get an email to set their password), change roles, remove. */
+function TeamSection({ meId }: { meId: string }) {
+  const toast = useToast();
+  const team = useApi<{ users: Member[] }>("/api/team");
+  const [f, setF] = useState({ name: "", email: "", role: "operator" });
+  const [busy, setBusy] = useState<string | null>(null);
+  const [link, setLink] = useState<{ email: string; url: string } | null>(null);
+  const [confirmDel, setConfirmDel] = useState<string | null>(null);
+  const run = async (key: string, fn: () => Promise<unknown>) => {
+    setBusy(key);
+    try { await fn(); } catch (e) { toast(e instanceof Error ? e.message : "Something went wrong", "error"); } finally { setBusy(null); void team.reload(); }
+  };
+  const add = (e: React.FormEvent) => {
+    e.preventDefault();
+    void run("add", async () => {
+      const r = await api<{ emailed: boolean; link: string }>("/api/team", { body: f });
+      setLink({ email: f.email, url: r.link });
+      toast(r.emailed ? `Invite emailed to ${f.email}` : "Account created, but the email couldn't be sent. Copy the link below and send it yourself.", r.emailed ? "ok" : "error");
+      setF({ name: "", email: "", role: "operator" });
+    });
+  };
+  const resend = (m: Member) => run(`resend-${m.id}`, async () => {
+    const r = await api<{ emailed: boolean; link: string }>(`/api/team/${m.id}`, { method: "PATCH", body: { resend: true } });
+    setLink({ email: m.email, url: r.link });
+    toast(r.emailed ? `Password link emailed to ${m.email}` : "Email couldn't be sent. Copy the link below.", r.emailed ? "ok" : "error");
+  });
+  const copy = async (url: string) => { try { await navigator.clipboard.writeText(url); toast("Link copied", "ok"); } catch { toast("Couldn't copy. Select the link and copy it.", "error"); } };
+  return (
+    <section className={cx(SURFACE, "p-5")}>
+      <p className="flex items-center gap-2 text-[15px] font-semibold"><Users className="size-4" />Team</p>
+      <p className="mt-1 text-[13px] text-muted">Add a person by email. They get a link to set their own password, so you never need to know it.</p>
+      <form onSubmit={add} className="mt-3 grid gap-2 sm:grid-cols-[1fr_1.4fr_auto_auto]">
+        <Input placeholder="Name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+        <Input type="email" required placeholder="Email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+        <Select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })} aria-label="Role">
+          <option value="operator">Operator</option><option value="viewer">Viewer</option><option value="admin">Admin</option>
+        </Select>
+        <Button type="submit" loading={busy === "add"} icon={<Mail className="size-3.5" />}>Add and invite</Button>
+      </form>
+      <p className="mt-1.5 text-[12px] text-muted">{ROLE_NOTE[f.role]}.</p>
+      {link && (
+        <div className="mt-3 flex items-center gap-2 rounded-[10px] bg-slate-50 px-3 py-2 text-[12px]">
+          <span className="shrink-0 text-muted">Link for {link.email}:</span>
+          <code className="min-w-0 flex-1 truncate">{link.url}</code>
+          <Button size="sm" variant="secondary" icon={<Copy className="size-3.5" />} onClick={() => void copy(link.url)}>Copy</Button>
+        </div>
+      )}
+      <div className="mt-3 divide-y divide-line/60">
+        {team.data?.users.map((m) => (
+          <div key={m.id} className="flex flex-wrap items-center gap-2 py-2 text-[13px]">
+            <span className="min-w-0 flex-1"><span className="font-medium">{m.name}</span>{m.id === meId && <span className="text-muted"> (you)</span>}<span className="block truncate text-[12px] text-muted">{m.email}</span></span>
+            {m.role === "owner" ? <span className="rounded-[10px] bg-slate-100 px-2 py-1 text-[12px]">Owner</span> : (
+              <>
+                <Select className="h-8 w-32 text-[12.5px]" value={m.role} aria-label={`Role for ${m.email}`} disabled={busy === `role-${m.id}`}
+                  onChange={(e) => { const role = e.target.value; void run(`role-${m.id}`, async () => { await api(`/api/team/${m.id}`, { method: "PATCH", body: { role } }); toast("Role changed", "ok"); }); }}>
+                  <option value="operator">Operator</option><option value="viewer">Viewer</option><option value="admin">Admin</option>
+                </Select>
+                <Button size="sm" variant="secondary" loading={busy === `resend-${m.id}`} icon={<Mail className="size-3.5" />} onClick={() => void resend(m)}>Send password link</Button>
+                {confirmDel === m.id ? (
+                  <>
+                    <Button size="sm" className="!bg-rose-600 hover:!bg-rose-700" loading={busy === `del-${m.id}`} icon={<Trash2 className="size-3.5" />}
+                      onClick={() => void run(`del-${m.id}`, async () => { await api(`/api/team/${m.id}`, { method: "DELETE" }); setConfirmDel(null); toast(`${m.email} removed. They can't sign in any more.`, "ok"); })}>Yes, remove</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setConfirmDel(null)}>Cancel</Button>
+                  </>
+                ) : <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} onClick={() => setConfirmDel(m.id)}>Remove</Button>}
+              </>
+            )}
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }

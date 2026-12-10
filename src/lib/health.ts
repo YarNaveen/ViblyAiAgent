@@ -6,7 +6,7 @@ import { anthropicProvider, anthropicSdk, claudeFastModel, claudeSearchModel } f
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { env } from "./config";
 import { emailConfigured, whatsappConfigured } from "./channels";
-import { aiBudgetUsd, aiSpentThisMonth, sendingEnabled } from "./flags";
+import { aiBudgetUsd, aiSpentThisMonth, sendingEnabled, testModeOn } from "./flags";
 import { discoverySource, SOURCE_LABEL } from "./outreach/find";
 import { tomtomConfigured } from "./outreach/tomtom";
 
@@ -83,7 +83,7 @@ async function checkGroq(now: string): Promise<Health[]> {
 async function checkEmail(now: string): Promise<Health> {
   if (env.brevoKey) {
     const b = { key: "email", label: "Email (Brevo, free)", checkedAt: now };
-    const test = env.testMode ? ` Test mode: every email goes to ${env.testEmail || "(OUTREACH_TEST_EMAIL not set)"}.` : "";
+    const test = (await testModeOn()) ? ` Test mode: every email goes to ${env.testEmail || "(OUTREACH_TEST_EMAIL not set)"}.` : "";
     try {
       // Reads the account only (no email is sent).
       const r = await timed(fetch("https://api.brevo.com/v3/account", { headers: { "api-key": env.brevoKey, accept: "application/json" } }));
@@ -96,7 +96,7 @@ async function checkEmail(now: string): Promise<Health> {
   }
   if (env.smtpUser) {
     const g = { key: "email", label: "Email (Gmail, free)", checkedAt: now };
-    const test = env.testMode ? ` Test mode: every email goes to ${env.testEmail || "(OUTREACH_TEST_EMAIL not set)"}.` : "";
+    const test = (await testModeOn()) ? ` Test mode: every email goes to ${env.testEmail || "(OUTREACH_TEST_EMAIL not set)"}.` : "";
     if (!env.smtpPass) return { ...g, state: "warn", detail: `Add a Gmail app password as SMTP_PASS in .env.local to send from ${env.smtpUser}.${test}` };
     try {
       const nodemailer = (await import("nodemailer")).default;
@@ -125,10 +125,10 @@ async function checkEmail(now: string): Promise<Health> {
   }
 }
 
-function checkWhatsApp(now: string): Health {
+async function checkWhatsApp(now: string): Promise<Health> {
   const base = { key: "whatsapp", label: "WhatsApp", checkedAt: now };
   if (whatsappConfigured()) return { ...base, state: "ok", detail: "WhatsApp Cloud API configured (replies within 24 h of a customer message)" };
-  if (env.whatsappNumber) return { ...base, state: "ok", detail: `Free click-to-chat: each draft has an "Open in WhatsApp" button you send from your own phone${env.testMode ? ` (test mode: opens ${env.testPhone || "no test number"})` : ""}` };
+  if (env.whatsappNumber) return { ...base, state: "ok", detail: `Free click-to-chat: each draft has an "Open in WhatsApp" button you send from your own phone${(await testModeOn()) ? ` (test mode: opens ${env.testPhone || "no test number"})` : ""}` };
   return { ...base, state: "off", detail: "Not set up" };
 }
 
@@ -182,7 +182,7 @@ export async function healthChecks(force = false): Promise<Health[]> {
   if (!force && cache && Date.now() - cache.at < TTL) return cache.items;
   const now = new Date().toISOString();
   const [claude, gemini, groq, email] = await Promise.all([checkClaude(now), checkGemini(now), checkGroq(now), checkEmail(now)]);
-  const items = [...(claude ? [claude] : []), gemini, ...groq, await checkDiscovery(now, gemini, claude, groq[0]), email, checkWhatsApp(now)];
+  const items = [...(claude ? [claude] : []), gemini, ...groq, await checkDiscovery(now, gemini, claude, groq[0]), email, await checkWhatsApp(now)];
   if (!emailConfigured() && email.state === "ok") email.state = "warn";
   cache = { at: Date.now(), items };
   return items;

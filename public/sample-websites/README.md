@@ -11,7 +11,7 @@ Re-run that command after changing the sites to refresh this folder.
 | Sunrise Family Clinic | `/sample-websites/health-clinic/` |
 | Aarav Mehta | `/sample-websites/portfolio/` |
 | Saffron Table | `/sample-websites/restaurant/` |
-| Brew & Bloom | `/sample-websites/cafe/` |
+| Koki Coffee & Co. | `/sample-websites/cafe/` |
 | Vastra Studio | `/sample-websites/fashion/` |
 
 **The folder must be served at `/sample-websites/`** (the pages load their scripts from that path):

@@ -90,7 +90,7 @@ export const DEMO_POSTERS: DemoPosterSpec[] = ROWS.map(([file, industry, resourc
 /** The 7 sample websites, shown in the Demo tab under Websites. */
 export const DEMO_WEBSITES: { slug: string; title: string; industry: string }[] = [
   { slug: "restaurant", title: "Saffron Table · Restaurant", industry: "restaurant" },
-  { slug: "cafe", title: "Brew & Bloom · Café", industry: "cafe" },
+  { slug: "cafe", title: "Koki Coffee & Co. · Café", industry: "cafe" },
   { slug: "fashion", title: "Vastra Studio · Fashion label", industry: "fashion" },
   { slug: "home-interiors", title: "Nestwell Interiors · Home interiors", industry: "furniture" },
   { slug: "furniture", title: "Oak & Ember · Furniture store", industry: "furniture" },

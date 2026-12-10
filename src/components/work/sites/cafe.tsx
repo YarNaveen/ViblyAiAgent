@@ -20,8 +20,8 @@ const Sticker = ({ children, r = -4, bg = BUTTER, color = CHOC, className = "" }
 function Wordmark() {
   const [ref, on] = useInView<HTMLDivElement>(0.3);
   return (
-    <div ref={ref} className="flex justify-center overflow-hidden whitespace-nowrap text-[clamp(70px,16.5vw,290px)] leading-[.95]" style={{ fontFamily: FUN, color: BUTTER }}>
-      {"brew&bloom".split("").map((c, i) => (
+    <div ref={ref} className="flex justify-center overflow-hidden whitespace-nowrap text-[clamp(40px,9.5vw,170px)] leading-[.95]" style={{ fontFamily: FUN, color: BUTTER }}>
+      {"Koki\u00a0Coffee\u00a0&\u00a0Co.".split("").map((c, i) => (
         <span key={i} className="inline-block" style={{ transform: on ? "none" : "translateY(90%) rotate(12deg)", opacity: on ? 1 : 0, transition: `transform .9s ${i * 55}ms cubic-bezier(.3,1.5,.4,1), opacity .5s ${i * 55}ms` }}>{c}</span>
       ))}
     </div>
@@ -43,7 +43,7 @@ export function CafeSite({ site }: { site: WorkSite }) {
     <div className="min-h-screen" style={{ fontFamily: B, background: MOCHA, color: CHOC }}>
       {/* Nav */}
       <header className="fixed inset-x-3 top-3 z-50 flex items-center justify-between rounded-[18px] px-4 py-2.5 text-[#f6e9d4] md:inset-x-6" style={{ background: CHOC }}>
-        <a href="#" className="text-[24px] leading-none" style={{ fontFamily: FUN, color: BUTTER }}>brew&bloom</a>
+        <a href="#" className="text-[24px] leading-none" style={{ fontFamily: FUN, color: BUTTER }}>Koki Coffee &amp; Co.</a>
         <nav className="hidden gap-7 text-[15px] font-medium md:flex">{["menu", "beans", "our story", "visit"].map((l) => <a key={l} href={`#${l.split(" ")[0]}`} className="hover:text-[#fbe7a1]">{l}</a>)}</nav>
         <div className="flex items-center gap-2">
           <span className="grid size-9 place-items-center rounded-full" style={{ background: BUTTER, color: CHOC }}><ShoppingBag className="size-4" /></span>
@@ -131,7 +131,7 @@ export function CafeSite({ site }: { site: WorkSite }) {
 
       {/* Reels */}
       <section className="px-4 py-24 md:px-8">
-        <div className="flex flex-wrap items-end justify-between gap-6 text-[#fdf3e2]"><h2 className="text-[clamp(44px,6vw,96px)] leading-[.9]" style={{ fontFamily: FUN, color: BUTTER }}>watch us pour</h2><p className="max-w-[340px] text-[16px]">little films from behind the counter. follow along on instagram @brewandbloom.</p></div>
+        <div className="flex flex-wrap items-end justify-between gap-6 text-[#fdf3e2]"><h2 className="text-[clamp(44px,6vw,96px)] leading-[.9]" style={{ fontFamily: FUN, color: BUTTER }}>watch us pour</h2><p className="max-w-[340px] text-[16px]">little films from behind the counter. follow along on instagram @kokicoffeeandco.</p></div>
         <div className="mt-12 grid grid-cols-2 gap-4 lg:grid-cols-4">{site.reels.map((r, i) => <Reveal key={i} delay={i * 100}><ReelAd site={site} reel={r} /></Reveal>)}</div>
       </section>
 
@@ -151,7 +151,7 @@ export function CafeSite({ site }: { site: WorkSite }) {
       </section>
 
       <footer className="px-4 pb-24 pt-10 md:px-8" style={{ background: CHOC }}>
-        <p className="text-center text-[clamp(60px,15vw,260px)] leading-none" style={{ fontFamily: FUN, color: BUTTER }}>brew&bloom</p>
+        <p className="text-center text-[clamp(36px,8.5vw,150px)] leading-none" style={{ fontFamily: FUN, color: BUTTER }}>Koki Coffee &amp; Co.</p>
         <p className="mt-4 text-center text-[13px] text-[#f6e9d4]/60">sample website made with vibly · photos & video: pexels</p>
       </footer>
       <SampleBadge site={site} dark={false} />

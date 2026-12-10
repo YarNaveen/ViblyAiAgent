@@ -197,7 +197,7 @@ export const WORK: WorkSite[] = [
     ],
   },
   {
-    slug: "cafe", kind: "Café", name: "Brew & Bloom", label: "Café", city: "Chennai",
+    slug: "cafe", kind: "Café", name: "Koki Coffee & Co.", label: "Café", city: "Chennai",
     title: ["Good coffee. ", "Slow", " mornings."],
     intro: "Specialty coffee from Chikmagalur estates, fresh bakes every morning and a sunny corner to sit as long as you like.",
     cta: "See the menu",
@@ -218,7 +218,7 @@ export const WORK: WorkSite[] = [
     contact: { address: "2nd Avenue, Besant Nagar, Chennai", hours: "Every day · 7am–10pm", phone: "+91 90000 66666" },
     posters: [
       { template: "story", format: "9:16", photo: 4, data: { headline: "Iced Latte Season", subheadline: "Cold brew · iced lattes · cold foam", offer: "2nd cup at 50%", cta: "Visit today", badge: "", colors: { primary: "#d4622a", secondary: "#3a2316", accent: "#ffd43b" }, headingFont: "Poppins" } },
-      { template: "splash", format: "1:1", photo: 1, data: { headline: "Morning Combo", subheadline: "Flat white + butter croissant", offer: "₹299 till 11am", cta: "Grab yours", badge: "Daily", colors: { primary: "#d4622a", secondary: "#3a2316", accent: "#ffd43b" }, headingFont: "Poppins", businessName: "Brew & Bloom" } },
+      { template: "splash", format: "1:1", photo: 1, data: { headline: "Morning Combo", subheadline: "Flat white + butter croissant", offer: "₹299 till 11am", cta: "Grab yours", badge: "Daily", colors: { primary: "#d4622a", secondary: "#3a2316", accent: "#ffd43b" }, headingFont: "Poppins", businessName: "Koki Coffee & Co." } },
     ],
     reels: [
       { video: 0, hook: "Your 7am ritual", line: "Fresh roasts every week", cta: "Visit us" },

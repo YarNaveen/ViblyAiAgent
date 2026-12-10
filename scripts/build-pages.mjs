@@ -29,7 +29,7 @@ if (!inPlace) {
 const rm = (p) => fs.rmSync(path.join(dir, p), { recursive: true, force: true });
 
 // Server-only parts are not part of the static preview.
-for (const p of ["src/app/api", "src/proxy.ts", "src/middleware.ts", "src/instrumentation.ts", "src/app/join", "src/app/s", "src/app/u", "tests", "vitest.config.ts"]) rm(p);
+for (const p of ["src/app/api", "src/proxy.ts", "src/middleware.ts", "src/instrumentation.ts", "src/app/join", "src/app/s", "src/app/u", "src/app/reset", "tests", "vitest.config.ts"]) rm(p);
 
 // Turn on the in-browser backend.
 fs.writeFileSync(path.join(dir, "src/demo/boot.tsx"), `"use client";

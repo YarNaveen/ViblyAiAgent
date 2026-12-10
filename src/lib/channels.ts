@@ -14,15 +14,38 @@ export type SendResult = { ok: true; id: string } | { ok: false; held?: boolean;
 
 export const smtpConfigured = () => Boolean(env.smtpUser && env.smtpPass);
 /** With SMTP_USER set, Gmail is the email route and needs its app password; Resend is not used. */
+/** Gmail via the Apps Script helper: first choice when set (best delivery for one-to-one emails). */
+export const gmailScriptConfigured = () => Boolean(env.gmailScriptUrl && env.gmailScriptSecret);
 export const brevoConfigured = () => Boolean(env.brevoKey && (env.outreachFrom || env.smtpUser));
 /** Brevo first (HTTPS, works on hosts that block mail ports), then Gmail SMTP, then Resend. */
-export const emailConfigured = () => brevoConfigured() || (env.smtpUser ? smtpConfigured() : Boolean(env.resendKey && env.outreachFrom));
-export const emailRoute = () => (brevoConfigured() ? "Brevo" : smtpConfigured() ? "Gmail" : emailConfigured() ? "Resend" : "");
+export const emailConfigured = () => gmailScriptConfigured() || brevoConfigured() || (env.smtpUser ? smtpConfigured() : Boolean(env.resendKey && env.outreachFrom));
+export const emailRoute = () => (gmailScriptConfigured() ? "Gmail (your account, via Apps Script)" : brevoConfigured() ? "Brevo" : smtpConfigured() ? "Gmail" : emailConfigured() ? "Resend" : "");
 
 /** "Name <a@b.c>" or "a@b.c" → Brevo's { name, email }. */
 function sender(from: string) {
   const m = from.match(/^\s*(.*?)\s*<([^>]+)>\s*$/);
   return m ? { name: m[1] || env.outreachCompany, email: m[2] } : { name: env.outreachCompany, email: from.trim() };
+}
+
+/** Calls the Apps Script helper. Google answers a POST with a redirect to the result, which fetch follows. */
+export async function gmailScript<T>(action: string, data: Record<string, unknown> = {}, timeout = 30000): Promise<T & { ok: boolean; error?: string }> {
+  const res = await fetch(env.gmailScriptUrl, {
+    method: "POST", headers: { "Content-Type": "application/json" }, redirect: "follow",
+    body: JSON.stringify({ ...data, action, secret: env.gmailScriptSecret }), signal: AbortSignal.timeout(timeout),
+  });
+  const text = await res.text();
+  try { return JSON.parse(text) as T & { ok: boolean; error?: string }; }
+  catch { return { ok: false, error: res.ok ? "The Gmail helper answered with a web page: check that the deployment's access is \"Anyone\"" : `Gmail helper HTTP ${res.status}` } as T & { ok: boolean; error?: string }; }
+}
+
+async function sendGmailScript(m: { to: string; subject: string; text: string; html: string; replyTo?: string }): Promise<SendResult> {
+  try {
+    const r = await gmailScript<{ id?: string }>("send", { to: m.to, subject: m.subject, text: m.text, html: m.html, name: sender(env.outreachFrom || env.imapUser).name, replyTo: m.replyTo || env.outreachReplyTo || undefined });
+    if (r.ok && r.id) { await recordCost("gmail", "emails", 1, 0, { ref: r.id }); return { ok: true, id: r.id }; }
+    return { ok: false, error: `Gmail: ${r.error || "not sent"}` };
+  } catch (e) {
+    return { ok: false, error: `Gmail helper: ${e instanceof Error ? e.message : String(e)}` };
+  }
 }
 
 async function sendBrevo(m: { to: string; subject: string; text: string; html: string; oneClick?: string; replyTo?: string }): Promise<SendResult> {
@@ -69,10 +92,11 @@ async function sendSmtp(m: { to: string; subject: string; text: string; html: st
 
 /** `system` = an email to our own team (sign-in links), never routed by test mode. */
 export async function sendEmail(input: { to: string; subject: string; text: string; html: string; oneClick?: string; replyTo?: string; system?: boolean }): Promise<SendResult> {
-  if (!emailConfigured()) return { ok: false, held: true, error: "Email not set up (add BREVO_API_KEY, or SMTP_USER and SMTP_PASS for Gmail)" };
+  if (!emailConfigured()) return { ok: false, held: true, error: "Email not set up (add GMAIL_SCRIPT_URL and GMAIL_SCRIPT_SECRET, or BREVO_API_KEY)" };
   const routed = input.system ? { to: input.to, subject: input.subject } : testRoute(input.to, input.subject, await testModeOn());
   if (!routed) return { ok: false, held: true, error: "Test mode is on but OUTREACH_TEST_EMAIL is empty" };
   const m = { ...input, ...routed };
+  if (gmailScriptConfigured()) return sendGmailScript(m);
   if (brevoConfigured()) return sendBrevo(m);
   if (smtpConfigured()) return sendSmtp(m);
   const res = await fetch("https://api.resend.com/emails", {

@@ -1,5 +1,6 @@
 import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
+import { gmailScript, gmailScriptConfigured } from "./channels";
 import { env } from "./config";
 import { getSetting, setSetting } from "./db";
 import { handleInbound, leadByEmail } from "./outreach";
@@ -9,9 +10,10 @@ import { handleInbound, leadByEmail } from "./outreach";
  * password). Only messages from an email address of a business in Vendors are taken: everything
  * else in the mailbox is left alone, and nothing is marked read, moved or deleted.
  */
-export const inboxConfigured = () => Boolean(env.imapUser && env.imapPass);
+export const imapConfigured = () => Boolean(env.imapUser && env.imapPass);
+export const inboxConfigured = () => gmailScriptConfigured() || imapConfigured();
 
-type State = { validity: string; lastUid: number; checkedAt: string; error?: string; added?: number };
+type State = { validity: string; lastUid: number; checkedAt: string; error?: string; added?: number; since?: number; seen?: string[] };
 const KEY = "inbox_state";
 export const inboxState = () => getSetting<State | null>(KEY, null);
 
@@ -29,6 +31,7 @@ export function checkInbox(base: string, force = false): Promise<InboxResult> {
 async function run(base: string, force: boolean): Promise<InboxResult> {
   const st = await inboxState();
   if (!force && st && Date.now() - Date.parse(st.checkedAt) < 60_000) return { ok: true, skipped: "checked recently", added: 0 };
+  if (gmailScriptConfigured()) return viaScript(base, st);
   const client = new ImapFlow({ host: env.imapHost, port: 993, secure: true, auth: { user: env.imapUser, pass: env.imapPass }, logger: false, socketTimeout: 30_000 });
   let added = 0;
   try {
@@ -67,5 +70,35 @@ async function run(base: string, force: boolean): Promise<InboxResult> {
     return { ok: false, added, error };
   } finally {
     await client.logout().catch(() => undefined);
+  }
+}
+
+/** Replies through the Gmail Apps Script helper (HTTPS): messages newer than the last one seen. */
+async function viaScript(base: string, st: State | null): Promise<InboxResult> {
+  const since = st?.since || Date.now() - 7 * 86400e3;
+  const seen = new Set(st?.seen || []);
+  let added = 0;
+  try {
+    const r = await gmailScript<{ messages?: { id: string; from: string; subject: string; text: string; at: number }[] }>("replies", { since }, 60000);
+    if (!r.ok) throw new Error(r.error || "the Gmail helper said no");
+    const me = (env.outreachFrom.match(/[^<\s]+@[^>\s]+/)?.[0] || "").toLowerCase();
+    let newest = since;
+    for (const m of (r.messages || []).sort((a, b) => a.at - b.at)) {
+      newest = Math.max(newest, m.at);
+      if (seen.has(m.id)) continue;
+      seen.add(m.id);
+      const from = (m.from.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] || "").toLowerCase();
+      if (!from || from === me || !m.text.trim()) continue;
+      const lead = await leadByEmail(from);
+      if (!lead) continue;
+      await handleInbound(lead, m.text, m.subject || "", base, "email");
+      added++;
+    }
+    await setSetting(KEY, { validity: "gmail-script", lastUid: 0, since: newest, seen: [...seen].slice(-300), checkedAt: new Date().toISOString(), added } satisfies State);
+    return { ok: true, added };
+  } catch (e) {
+    const error = `Couldn't read replies: ${(e instanceof Error ? e.message : String(e)).slice(0, 160)}`;
+    await setSetting(KEY, { ...(st || { validity: "", lastUid: 0 }), checkedAt: new Date().toISOString(), error } satisfies State);
+    return { ok: false, added, error };
   }
 }

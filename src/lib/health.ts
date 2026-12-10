@@ -5,7 +5,7 @@ import { groqModel, groqProvider, groqSdk, groqWhisperModel } from "./ai/groq";
 import { anthropicProvider, anthropicSdk, claudeFastModel, claudeSearchModel } from "./ai/anthropic";
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { env } from "./config";
-import { emailConfigured, whatsappConfigured } from "./channels";
+import { emailConfigured, gmailScript, gmailScriptConfigured, whatsappConfigured } from "./channels";
 import { aiBudgetUsd, aiSpentThisMonth, sendingEnabled, testModeOn } from "./flags";
 import { discoverySource, SOURCE_LABEL } from "./outreach/find";
 import { tomtomConfigured } from "./outreach/tomtom";
@@ -81,6 +81,17 @@ async function checkGroq(now: string): Promise<Health[]> {
 }
 
 async function checkEmail(now: string): Promise<Health> {
+  if (gmailScriptConfigured()) {
+    const g = { key: "email", label: "Email (your Gmail, free)", checkedAt: now };
+    try {
+      // Asks the helper who it sends as and how many emails are left today (no email is sent).
+      const r = await timed(gmailScript<{ email?: string; left?: number }>("ping", {}, 20000), 20000);
+      if (!r.ok) return { ...g, state: "error", detail: `Gmail helper: ${r.error || "no answer"}` };
+      return { ...g, state: "ok", detail: `Sending from ${r.email} · ${r.left ?? "?"} emails left today${(await sendingEnabled()) ? "" : " (sending switch is off)"}.` };
+    } catch (e) {
+      return { ...g, state: "error", detail: `Gmail helper: ${msg(e)}` };
+    }
+  }
   if (env.brevoKey) {
     const b = { key: "email", label: "Email (Brevo, free)", checkedAt: now };
     const test = (await testModeOn()) ? ` Test mode: every email goes to ${env.testEmail || "(OUTREACH_TEST_EMAIL not set)"}.` : "";

@@ -58,6 +58,9 @@ export const env = {
    * Reading replies: the app checks this mailbox (IMAP, e.g. Gmail with an app password) for
    * emails from businesses and adds them to the conversation. Falls back to SMTP_USER/SMTP_PASS.
    */
+  /** Gmail through a Google Apps Script web app (free, HTTPS): sends from your Gmail and reads replies. See scripts/gmail-sender.gs. */
+  gmailScriptUrl: (process.env.GMAIL_SCRIPT_URL || "").trim(),
+  gmailScriptSecret: (process.env.GMAIL_SCRIPT_SECRET || "").trim(),
   imapHost: process.env.IMAP_HOST || "imap.gmail.com",
   imapUser: process.env.IMAP_USER || process.env.SMTP_USER || "",
   imapPass: (process.env.IMAP_PASS || process.env.SMTP_PASS || "").replace(/\s+/g, ""),

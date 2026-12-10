@@ -4,7 +4,7 @@ import { costSummary } from "@/lib/costs";
 import { dbKind } from "@/lib/db";
 import { aiStatus } from "@/lib/ai";
 import { sendingEnabled } from "@/lib/flags";
-import { emailRoute, whatsappConfigured } from "@/lib/channels";
+import { emailRoute, gmailScriptConfigured, whatsappConfigured } from "@/lib/channels";
 import { inboxConfigured, inboxState } from "@/lib/inbox";
 import { activeDiscoverySource, SOURCE_LABEL } from "@/lib/outreach/find";
 
@@ -21,9 +21,9 @@ export const GET = authed(async () => {
     aiState: ai.state,
     email: emailRoute() || "Not set up",
     whatsapp: whatsappConfigured() ? "WhatsApp Cloud API (replies within 24 h)" : env.whatsappNumber ? "Click-to-chat (free): you press Send in WhatsApp; replies arrive on your phone" : "Not set up",
-    replies: !inboxConfigured() ? "Email replies: not connected. Add IMAP_USER and IMAP_PASS (Gmail app password)."
+    replies: !inboxConfigured() ? "Email replies: not connected yet (set up the Gmail helper)."
       : inbox?.error ? `Not working: ${inbox.error}`
-      : inbox ? `Reading ${env.imapUser.replace(/^(.).*(@.*)$/, "$1…$2")}, checked ${ago(inbox.checkedAt)}` : `Reading ${env.imapUser.replace(/^(.).*(@.*)$/, "$1…$2")}, first check pending`,
+      : `${gmailScriptConfigured() ? "Reading your Gmail inbox" : `Reading ${env.imapUser.replace(/^(.).*(@.*)$/, "$1…$2")}`}${inbox ? `, checked ${ago(inbox.checkedAt)}` : ", first check pending"}`,
     storage: env.supabaseUrl && env.supabaseServiceKey ? "Supabase Storage" : "Local disk",
     sendingEnabled: await sendingEnabled(),
     costs: await costSummary(),

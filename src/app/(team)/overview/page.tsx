@@ -55,7 +55,7 @@ export default function OverviewPage() {
           <div className="flex flex-wrap gap-2 text-[12px]">
             <span className="glass-strong rounded-[10px] px-3.5 py-2 text-muted">Sent today: <b className="font-medium text-ink">{d?.sending.sentToday ?? 0}/{d?.sending.limit ?? 0}</b></span>
             <span className="glass-strong rounded-[10px] px-3.5 py-2 text-muted">Systems: <b className="font-medium text-ink">{online}/{d?.systems.length ?? 0}</b></span>
-            <span className="glass-strong flex items-center gap-1.5 rounded-[10px] py-2 pl-3.5 pr-2 text-muted">Status: <span className={cx("rounded-[10px] px-2 py-0.5 font-medium", online === d?.systems.length ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700")}>{online === d?.systems.length ? "Live" : "Demo mode"}</span></span>
+            <span className="glass-strong flex items-center gap-1.5 rounded-[10px] py-2 pl-3.5 pr-2 text-muted">Status: <span className={cx("rounded-[10px] px-2 py-0.5 font-medium", online === d?.systems.length ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700")}>{online === d?.systems.length ? "Live" : "Setup needed"}</span></span>
           </div>
         </div>
 

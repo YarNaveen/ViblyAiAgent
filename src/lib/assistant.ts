@@ -1,4 +1,5 @@
 import type { User } from "./auth";
+import { inboxConfigured } from "./inbox";
 import { requestApproval } from "./approvals";
 import { can } from "./rbac";
 import { all, get } from "./db";
@@ -82,7 +83,7 @@ export async function snapshot() {
       { key: "places", label: "Business discovery", ok: source !== "demo", on: SOURCE_LABEL[source], off: "Sample businesses only" },
       { key: "ai", label: "AI", ok: ai.state === "ready", on: `${ai.providerLabel} on`, off: ai.state === "not_configured" ? "AI provider not configured: rule-based helper only" : ai.message },
       { key: "email", label: "Email", ok: emailConfigured() && sendingOn, on: "Sending on", off: !emailConfigured() ? "Not set up: nothing is sent" : "Sending switched off: messages wait in the queue" },
-      { key: "inbound", label: "Reply inbox", ok: Boolean(env.inboundSecret || env.resendWebhookSecret), on: "Replies arrive automatically", off: "Log replies by hand" },
+      { key: "inbound", label: "Reply inbox", ok: inboxConfigured() || Boolean(env.inboundSecret || env.resendWebhookSecret), on: "Email replies arrive automatically", off: "Log replies by hand" },
     ],
   };
 }

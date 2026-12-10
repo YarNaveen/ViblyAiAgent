@@ -17,7 +17,7 @@ export const POST = open(async (req) => {
   }
   const reply = { ok: true, message: "If that email has an account, a reset link is on its way. Check your inbox (and spam)." };
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return reply;
-  const u = await get<{ id: string; name: string }>("SELECT id, name FROM users WHERE email = ?", email);
+  const u = await get<{ id: string; name: string }>("SELECT id, name FROM users WHERE email = ? AND status = 'active'", email);
   if (!u) {
     await audit("system", "auth.reset_unknown", null, undefined, { ip });
     return reply;

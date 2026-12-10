@@ -5,14 +5,15 @@ import { userFromRequest, type User } from "./auth";
 import { can, type Permission } from "./rbac";
 
 export class HttpError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  /** `code` lets the page react to a known case (e.g. "unverified") without matching on words. */
+  constructor(public status: number, message: string, public code?: string) { super(message); }
 }
 type Params = Record<string, string | string[]>;
 type RouteContext = { params: Promise<Params> };
 
 /** Known errors keep their message; anything unexpected gets a generic message and a reference id (details stay in the server log). */
 export function fail(e: unknown) {
-  if (e instanceof HttpError) return NextResponse.json({ error: e.message }, { status: e.status });
+  if (e instanceof HttpError) return NextResponse.json(e.code ? { error: e.message, code: e.code } : { error: e.message }, { status: e.status });
   const ref = crypto.randomBytes(4).toString("hex");
   console.error(`[api] ${ref}`, e);
   return NextResponse.json({ error: `Something went wrong. Please try again. (ref ${ref})` }, { status: 500 });

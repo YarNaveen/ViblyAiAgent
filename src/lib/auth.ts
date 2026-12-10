@@ -35,8 +35,8 @@ export function verifyPassword(pw: string, stored: string) {
 }
 
 /** `sv` is the user's session version: bumping it signs that user out everywhere. */
-export function createSessionToken(userId: string, sessionVersion = 0) {
-  const payload = Buffer.from(JSON.stringify({ uid: userId, sv: sessionVersion, exp: Date.now() + SESSION_DAYS * 864e5 })).toString("base64url");
+export function createSessionToken(userId: string, sessionVersion = 0, days = SESSION_DAYS) {
+  const payload = Buffer.from(JSON.stringify({ uid: userId, sv: sessionVersion, exp: Date.now() + days * 864e5 })).toString("base64url");
   return `${payload}.${sign(payload)}`;
 }
 export function readSessionToken(token: string | null): { uid: string; sv: number } | null {
@@ -50,8 +50,9 @@ export function readSessionToken(token: string | null): { uid: string; sv: numbe
     return null;
   }
 }
-export const sessionCookie = (token: string) =>
-  `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${process.env.NODE_ENV === "production" ? "; Secure" : ""}`;
+/** `remember` = stay signed in for 30 days; otherwise the cookie ends when the browser closes. */
+export const sessionCookie = (token: string, remember = true) =>
+  `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax${remember ? `; Max-Age=${SESSION_DAYS * 86400}` : ""}${process.env.NODE_ENV === "production" ? "; Secure" : ""}`;
 export const clearCookie = `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
 
 function readCookie(req: Request, name: string) {
@@ -64,8 +65,9 @@ function readCookie(req: Request, name: string) {
 export async function userFromRequest(req: Request): Promise<User | null> {
   const s = readSessionToken(readCookie(req, SESSION_COOKIE));
   if (!s) return null;
-  const u = await get<User & { session_version: number }>("SELECT id, email, name, role, session_version, created_at FROM users WHERE id = ?", s.uid);
+  const u = await get<User & { session_version: number; status: string | null }>("SELECT id, email, name, role, session_version, status, created_at FROM users WHERE id = ?", s.uid);
   if (!u || Number(u.session_version || 0) !== s.sv) return null;
+  if (u.status && u.status !== "active") return null;
   return { id: u.id, email: u.email, name: u.name, role: u.role, created_at: u.created_at };
 }
-export const hasUsers = async () => Boolean(await get("SELECT id FROM users LIMIT 1"));
+export const hasUsers = async () => Boolean(await get("SELECT id FROM users WHERE status = 'active' LIMIT 1"));

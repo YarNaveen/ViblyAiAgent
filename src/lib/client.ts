@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 
 /** Browser-side API helper. Throws ApiError with the server's message. */
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public code?: string) {
     super(message);
   }
 }
@@ -16,8 +16,8 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
-    if (res.status === 401 && typeof window !== "undefined" && !location.pathname.startsWith("/login")) location.href = "/login";
-    throw new ApiError(res.status, json.error || `Request failed (${res.status})`);
+    if (res.status === 401 && typeof window !== "undefined" && !/^\/(login|reset)/.test(location.pathname)) location.href = "/login";
+    throw new ApiError(res.status, json.error || `Request failed (${res.status})`, json.code);
   }
   return json as T;
 }

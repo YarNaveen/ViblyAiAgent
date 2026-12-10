@@ -75,6 +75,10 @@ CREATE TABLE IF NOT EXISTS agent_runs (
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS email_codes (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL, code_hash TEXT NOT NULL, expires_at TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0, used_at TEXT, created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS password_tokens (
   id TEXT PRIMARY KEY, user_id TEXT NOT NULL, token_hash TEXT UNIQUE NOT NULL, purpose TEXT NOT NULL,
   expires_at TEXT NOT NULL, used_at TEXT, created_at TEXT NOT NULL
@@ -96,6 +100,8 @@ const ADDED_COLUMNS: [string, string][] = [
   ["leads", "whatsapp TEXT NOT NULL DEFAULT ''"], ["leads", "followups INTEGER NOT NULL DEFAULT 0"],
   // Existing accounts become owners; new teammates get the role chosen when they are added.
   ["users", "role TEXT NOT NULL DEFAULT 'owner'"], ["users", "session_version INTEGER NOT NULL DEFAULT 0"],
+  // Sign-up: "unverified" until the email code is entered, "pending" until an owner approves, then "active".
+  ["users", "status TEXT NOT NULL DEFAULT 'active'"], ["users", "email_verified_at TEXT"],
   ["lead_messages", "approved_by TEXT"], ["lead_messages", "approved_at TEXT"], ["lead_messages", "kind TEXT NOT NULL DEFAULT 'first'"],
   // Agent tasks: which provider ran them, a title, progress, and a cancel flag checked between steps.
   ["agent_runs", "provider TEXT NOT NULL DEFAULT ''"], ["agent_runs", "title TEXT NOT NULL DEFAULT ''"],

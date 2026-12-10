@@ -2,69 +2,96 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { use, useEffect, useState } from "react";
-import { ArrowUpRight, Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { api } from "@/lib/client";
+import { AuthShell, authButton, authInput, authLabel, authLink } from "@/components/auth-shell";
+import type { Mood } from "@/components/friday-stage";
 
-const inputCls = "h-12 w-full rounded-[10px] border border-[var(--l-line)] bg-white px-4 text-[14px] outline-none transition focus:border-[var(--l-accent)] focus:ring-4 focus:ring-[#2563eb]/10";
+type Info = { email: string; name: string; purpose: "invite" | "reset" };
+const firstName = (s: string) => s.trim().split(/\s+/)[0] || "";
 
 /** Set a password from an emailed link: a new member's invite, or a password reset. */
 export default function ResetPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = use(params);
   const router = useRouter();
-  const [info, setInfo] = useState<{ email: string; name: string; purpose: "invite" | "reset" } | null>(null);
+  const [info, setInfo] = useState<Info | null>(null);
   const [bad, setBad] = useState("");
   const [pw, setPw] = useState({ a: "", b: "" });
+  const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [mood, setMood] = useState<Mood>("working");
+  const [say, setSay] = useState("Opening your link…");
+
   useEffect(() => {
     let live = true;
-    api<{ email: string; name: string; purpose: "invite" | "reset" }>(`/api/auth/reset?token=${encodeURIComponent(token)}`)
-      .then((r) => { if (live) setInfo(r); })
-      .catch((e) => { if (live) setBad(e instanceof Error ? e.message : "This link is not valid"); });
+    api<Info>(`/api/auth/reset?token=${encodeURIComponent(token)}`)
+      .then((r) => {
+        if (!live) return;
+        setInfo(r); setMood("greet");
+        setSay(r.purpose === "invite" ? `Welcome to the team, ${firstName(r.name)}! 👋` : `Hi ${firstName(r.name)}! Let's pick a new password 🔑`);
+      })
+      .catch((e) => { if (live) { setBad(e instanceof Error ? e.message : "This link is not valid"); setMood("error"); setSay("Oh no, this link doesn't work any more 😢"); } });
     return () => { live = false; };
   }, [token]);
 
+  const onPw = (k: "a" | "b") => (e: React.ChangeEvent<HTMLInputElement>) => {
+    const next = { ...pw, [k]: e.target.value };
+    setPw(next); if (error) setError("");
+    if (show) { setMood("peek"); setSay("I'm trying not to look 👀"); }
+    else if (k === "b" && next.b && next.a === next.b) { setMood("email"); setSay("They match! 😊"); }
+    else { setMood("password"); setSay("I'm not looking! 🙈"); }
+  };
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (pw.a !== pw.b) return setError("The two passwords don't match");
-    setBusy(true);
-    setError("");
+    if (pw.a !== pw.b) { setError("The two passwords don't match"); setMood("error"); setSay("Those two don't match 😢 Try again?"); return; }
+    setBusy(true); setError(""); setMood("working"); setSay("Saving your password…");
     try {
       await api("/api/auth/reset", { body: { token, password: pw.a } });
-      router.replace("/overview");
+      setMood("success"); setSay(info?.purpose === "invite" ? "You're all set! 🎉 Welcome aboard!" : "All set! 🎉 Signing you in…");
+      setTimeout(() => router.replace("/overview"), 1900);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
+      setMood("error"); setSay("That didn't work 😢 Let's try again.");
       setBusy(false);
     }
   };
 
+  const title = bad ? "Link expired" : info?.purpose === "invite" ? "Set your password" : "New password";
   return (
-    <div className="landing grid min-h-screen place-items-center bg-transparent px-5">
-      <div className="w-full max-w-[420px] rounded-[10px] bg-white/90 p-8 shadow-2xl shadow-blue-900/20 backdrop-blur">
-        <p className="text-[22px] font-bold tracking-[-0.02em]">Vibly</p>
-        <p className="mt-1 text-[13px] text-[var(--l-body)]">AI client outreach agent</p>
-        {bad ? (
-          <>
-            <h1 className="mt-6 text-[26px] font-bold leading-[1.1] tracking-[-0.02em]">Link not valid</h1>
-            <p className="mt-3 text-[14px] text-[var(--l-body)]">{bad}</p>
-            <Link href="/login" className="mt-6 inline-block text-[14px] font-medium text-[var(--l-accent)] hover:underline">Go to sign in</Link>
-          </>
-        ) : !info ? <Loader2 className="mt-8 size-6 animate-spin" /> : (
-          <>
-            <h1 className="mt-6 text-[26px] font-bold leading-[1.1] tracking-[-0.02em]">{info.purpose === "invite" ? `Welcome, ${info.name}` : "Set a new password"}</h1>
-            <p className="mt-2 text-[13.5px] text-[var(--l-body)]">{info.purpose === "invite" ? "Choose a password for " : "For "}<b>{info.email}</b></p>
-            <form onSubmit={(e) => void submit(e)} className="mt-6 space-y-3">
-              <input className={inputCls} required type="password" autoComplete="new-password" minLength={8} placeholder="New password (8+ characters)" value={pw.a} onChange={(e) => setPw({ ...pw, a: e.target.value })} />
-              <input className={inputCls} required type="password" autoComplete="new-password" minLength={8} placeholder="Type it again" value={pw.b} onChange={(e) => setPw({ ...pw, b: e.target.value })} />
-              {error && <p className="rounded-[10px] bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
-              <button type="submit" disabled={busy} className="group flex h-12 w-full items-center justify-between rounded-[10px] bg-[var(--l-accent)] pl-5 pr-1.5 text-[14px] font-semibold text-white disabled:opacity-70">
-                {info.purpose === "invite" ? "Set password and sign in" : "Save and sign in"}
-                <span className="grid size-9 place-items-center rounded-[10px] bg-white/20">{busy ? <Loader2 className="size-5 animate-spin" /> : <ArrowUpRight className="size-5" />}</span>
-              </button>
-            </form>
-          </>
-        )}
-      </div>
-    </div>
+    <AuthShell mood={mood} say={say}>
+      <h1 className="mt-6 text-center font-[family-name:var(--font-bebas)] text-[46px] uppercase leading-none tracking-[.02em]">{title}</h1>
+      {bad ? (
+        <div className="mt-6 space-y-4 text-center">
+          <p className="text-[13.5px] text-[#52525b]">{bad}</p>
+          <Link href="/login" className={`${authButton}`}>Go to sign in</Link>
+          <p className="text-[12.5px] text-[#71717a]">On the sign-in page, use Forgot password? to get a new link.</p>
+        </div>
+      ) : !info ? <div className="grid place-items-center py-16"><Loader2 className="size-6 animate-spin text-[#2563eb]" /></div> : (
+        <>
+          <p className="mt-2 text-center text-[13.5px] text-[#52525b]">For <b className="text-[#18181b]">{info.email}</b></p>
+          <form onSubmit={(e) => void submit(e)} className="mt-7 space-y-4">
+            <div>
+              <label className={authLabel} htmlFor="pw1">New password</label>
+              <div className="relative">
+                <input id="pw1" className={`${authInput} pr-11`} required type={show ? "text" : "password"} autoComplete="new-password" minLength={8} placeholder="At least 8 characters" value={pw.a} onChange={onPw("a")} onFocus={() => { setMood(show ? "peek" : "password"); setSay(show ? "I'm trying not to look 👀" : "I'm not looking! 🙈"); }} />
+                <button type="button" aria-label={show ? "Hide password" : "Show password"} onMouseDown={(e) => e.preventDefault()} onClick={() => setShow(!show)}
+                  className="absolute right-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-[8px] text-[#6b7280] hover:bg-white hover:text-[#111827]">
+                  {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                </button>
+              </div>
+            </div>
+            <div>
+              <label className={authLabel} htmlFor="pw2">Type it again</label>
+              <input id="pw2" className={authInput} required type={show ? "text" : "password"} autoComplete="new-password" minLength={8} placeholder="Same password again" value={pw.b} onChange={onPw("b")} onFocus={() => { setMood(show ? "peek" : "password"); setSay("I'm not looking! 🙈"); }} />
+            </div>
+            {error && <p className="rounded-[10px] bg-rose-50 px-4 py-2.5 text-[13px] text-rose-700">{error}</p>}
+            <button type="submit" disabled={busy} className={authButton}>{busy && <Loader2 className="size-4 animate-spin" />}{info.purpose === "invite" ? "Set password and sign in" : "Save and sign in"}</button>
+            <p className="text-center text-[13px] text-[#52525b]"><Link href="/login" className={authLink}>Back to sign in</Link></p>
+          </form>
+        </>
+      )}
+    </AuthShell>
   );
 }

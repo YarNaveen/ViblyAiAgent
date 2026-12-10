@@ -26,7 +26,7 @@ const RULES = [
   [/^PodCost1\./i, "general", "We are open"], [/podcost|podcast/i, "media"],
   [/greeting|christmas/i, "general"],
 ];
-const LABEL = { jewellery: "Jewellery", cafe: "Café", restaurant: "Restaurant", furniture: "Furniture", healthcare: "Health", salon: "Salon & beauty", gym: "Gym", travel: "Travel", fashion: "Fashion", real_estate: "Real estate", media: "Podcast", general: "Business" };
+const LABEL = { jewellery: "Jewellery", cafe: "Café", restaurant: "Restaurant", furniture: "Furniture", healthcare: "Health", salon: "Salon & beauty", gym: "Gym", travel: "Travel", fashion: "Fashion", real_estate: "Real estate", media: "Podcast", education: "School", general: "Business" };
 
 const dir = new URL("../public/demo-posters/", import.meta.url);
 const files = fs.readdirSync(dir).filter((f) => /\.(jpe?g|png|webp)$/i.test(f)).sort();

@@ -104,6 +104,15 @@ export const PLAYBOOKS: Playbook[] = [
     hashtags: ["#Podcast", "#TalkShow", "#LiveShow", "#Creators", "#Studio"],
   },
   {
+    id: "education", label: "Schools & Education", defaultTemplate: "minimal",
+    campaigns: ["Admissions open", "Annual day and events", "Results and achievements", "Campus tour", "Summer camp"],
+    visualStyle: "Bright, friendly and trustworthy: happy students, classrooms, campus, clean readable type.",
+    tone: "Warm, trustworthy, inspiring", mustPreserve: "Never invent results, ranks, facilities or affiliations.",
+    restrictions: "Board affiliation, fees, results and facilities must be provided by the school. Show children only with consent.",
+    videoBeats: ["Campus hook", "Classrooms & activities", "Facilities", "Admissions details", "Visit / enquire CTA"],
+    hashtags: ["#Admissions", "#School", "#Education", "#Learning", "#AdmissionsOpen"],
+  },
+  {
     id: "general", label: "Other business", defaultTemplate: "minimal",
     campaigns: ["Product launch", "Seasonal offer", "Festival greeting", "Brand awareness", "Customer testimonial"],
     visualStyle: "Clean, modern, brand-coloured.", tone: "Friendly, professional", mustPreserve: "Keep products exactly as photographed.",
@@ -123,6 +132,7 @@ export function detectIndustry(text: string): string | null {
   if (/restaurant|food|biryani|kitchen|hotel|dhaba|mess|tiffin|pizza|burger|dining/.test(t)) return "restaurant";
   if (/furniture|interior|sofa|mattress|home decor|carpent|modular/.test(t)) return "furniture";
   if (/hospital|clinic|dental|dentist|doctor|medical|health|diagnostic|physio|pharma/.test(t)) return "healthcare";
+  if (/school|college|academy|coaching|tuition|kindergarten|montessori|institute|education/.test(t)) return "education";
   if (/travel|tour|holiday|trip/.test(t)) return "travel";
   if (/podcast|studio|media|radio|production house/.test(t)) return "media";
   if (/cloth|fashion|boutique|saree|apparel|garment/.test(t)) return "fashion";

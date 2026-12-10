@@ -5,7 +5,7 @@ import { api, useApi } from "@/lib/client";
 import { Button, Field, Input, PageHeader, Popover, SURFACE, Select, cx, useToast } from "@/components/ui";
 import { GRADIENTS, StatCard, StatRow, type Tone } from "@/components/kpi";
 
-const INDUSTRY_TONE: Record<string, Tone> = { jewellery: "amber", restaurant: "rose", fashion: "violet", real_estate: "blue", gym: "green", salon: "rose", cafe: "amber", furniture: "amber", healthcare: "green", travel: "blue", media: "violet", general: "blue" };
+const INDUSTRY_TONE: Record<string, Tone> = { jewellery: "amber", restaurant: "rose", fashion: "violet", real_estate: "blue", gym: "green", salon: "rose", cafe: "amber", furniture: "amber", healthcare: "green", travel: "blue", media: "violet", education: "blue", general: "blue" };
 
 type ResourceId = "video" | "poster" | "post" | "website";
 type Media = { id: string; title: string; industry: string; kind: "video" | "image" | "link"; resource: ResourceId; url: string; size: number; created_at: string };

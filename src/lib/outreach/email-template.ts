@@ -90,6 +90,13 @@ export const INDUSTRIES: [RegExp, Industry][] = [
     services: { poster: "Stylish designs for new collections, offers and festive seasons.", video: "Short videos showing your products, materials and finished spaces.", website: "A mobile-friendly catalogue website with easy WhatsApp enquiries.", ideas: "Campaign ideas for housewarming season, festivals and launches." },
     closing: (n) => `Let's help more people discover ${n} — and bring your work into their homes.`,
   })],
+  [/school|college|academy|coaching|tuition|kindergarten|preschool|play ?school|montessori|institute|education/i, P("school", "🎓", "school", "campus", {
+    hook: (n) => `What if parents searching for the right school nearby discover ${n}, take a look around your campus, see your classrooms and activities, and call you for admissions — all from their phone?`,
+    features: ["🎓 Your school's story, vision and approach to learning.", "🏫 Photos and short videos of your campus, classrooms and labs.", "📅 Admissions information, important dates and how to apply.", "🏆 Events, achievements and student activities (with consent).", "📍 Your location, transport routes and contact details.", "📲 Direct WhatsApp and call buttons for parent enquiries."],
+    scroll: `A short campus video or a bright "Admissions Open" poster can make parents stop scrolling and think, "Let's visit this school!"`,
+    services: { poster: "Clear, attractive designs for admissions, events, results and festivals.", video: "Short campus and activity videos that help parents picture their child there.", website: "A mobile-friendly school website with admissions info and one-tap enquiries.", ideas: "Campaign ideas for admission season, annual day and summer camps." },
+    closing: (n) => `Let's help more parents discover ${n} — and choose you for their child's future.`,
+  })],
   [/travel|tour|holiday|trip/i, P("travel", "✈️", "travel agency", "office", {
     hook: (n) => `What if someone dreaming about their next holiday discovers ${n}, explores your packages, watches a short destination video, and messages you to plan their trip?`,
     features: ["✈️ Your tour packages and destinations.", "📸 Destination photos and short travel videos.", "📍 Your office location and contact details.", "📲 Direct WhatsApp enquiries and trip planning.", "🎉 Seasonal and festival travel deals.", "⭐ Happy traveller stories (with permission)."],

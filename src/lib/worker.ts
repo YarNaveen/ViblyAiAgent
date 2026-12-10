@@ -4,6 +4,7 @@ import { recoverResearch, kickResearch } from "./research";
 import { prepareFollowups, queuedCount, sendQueued } from "./outreach";
 import { sendingEnabled } from "./flags";
 import { run } from "./db";
+import { checkInbox, inboxConfigured } from "./inbox";
 
 /**
  * Background worker that runs inside the web process (no paid worker needed). All job state
@@ -20,6 +21,11 @@ export async function tick() {
   if (g.__viblyTicks % 30 === 1) {
     await prepareFollowups();
     await run("DELETE FROM rate_limits WHERE reset_at < ?", new Date().toISOString());
+  }
+  // Every 2 minutes: email replies from businesses into their conversations.
+  if (env.publicBaseUrl && inboxConfigured() && g.__viblyTicks % 2 === 1) {
+    const r = await checkInbox(env.publicBaseUrl);
+    if (r.error) console.error("[worker] inbox", r.error);
   }
   // Approved messages go out on their own only when sending is on and links can be built.
   if (env.publicBaseUrl && (await sendingEnabled()) && (await queuedCount()) > 0) await sendQueued(env.publicBaseUrl);

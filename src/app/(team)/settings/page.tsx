@@ -11,7 +11,7 @@ type AiStatus = {
   estimates: { action: string; usd: number }[]; note: string;
 };
 type Settings = { sendingEnabled: boolean; autoReply: boolean; emailConfigured: boolean; testMode: boolean; testEmail: string; testPhone: string };
-type System = { database: string; discovery: string; ai: string; email: string; whatsapp: string; storage: string; costs: { totalUsd: number; rows: { provider: string; unit: string; q: number; usd: number; calls: number }[] } };
+type System = { database: string; discovery: string; ai: string; email: string; whatsapp: string; replies: string; storage: string; costs: { totalUsd: number; rows: { provider: string; unit: string; q: number; usd: number; calls: number }[] } };
 type Run = { id: string; title: string; status: string; steps: number; progress: string; error: string | null; updated_at: string };
 type Me = { permissions: string[]; user: { id: string; email: string; name: string; role: string } | null };
 type Member = { id: string; email: string; name: string; role: string; created_at: string; status?: string };
@@ -159,8 +159,8 @@ export default function SettingsPage() {
         <p className="text-[15px] font-semibold">Connected services</p>
         {sys.data && (
           <div className="mt-3 grid gap-2 text-[13px] sm:grid-cols-2">
-            {([["Database", sys.data.database], ["Finding businesses", sys.data.discovery], ["AI", sys.data.ai], ["Email", sys.data.email], ["WhatsApp", sys.data.whatsapp], ["File storage", sys.data.storage]] as const).map(([k, v]) => {
-              const off = /not set up|not configured|sample|local disk|off|\$0/i.test(v);
+            {([["Database", sys.data.database], ["Finding businesses", sys.data.discovery], ["AI", sys.data.ai], ["Email", sys.data.email], ["WhatsApp", sys.data.whatsapp], ["Replies", sys.data.replies], ["File storage", sys.data.storage]] as const).map(([k, v]) => {
+              const off = /not set up|not configured|not connected|not working|sample|local disk|off|\$0/i.test(v);
               return (
                 <div key={k} className="flex items-start gap-2 rounded-[10px] border border-line/70 px-3 py-2">
                   {off ? <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-600" /> : <Check className="mt-0.5 size-3.5 shrink-0 text-emerald-600" />}

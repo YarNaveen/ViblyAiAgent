@@ -1,0 +1,71 @@
+import { ImapFlow } from "imapflow";
+import { simpleParser } from "mailparser";
+import { env } from "./config";
+import { getSetting, setSetting } from "./db";
+import { handleInbound, leadByEmail } from "./outreach";
+
+/**
+ * Replies by email reach the app by reading the reply mailbox over IMAP (free; Gmail needs an app
+ * password). Only messages from an email address of a business in Vendors are taken: everything
+ * else in the mailbox is left alone, and nothing is marked read, moved or deleted.
+ */
+export const inboxConfigured = () => Boolean(env.imapUser && env.imapPass);
+
+type State = { validity: string; lastUid: number; checkedAt: string; error?: string; added?: number };
+const KEY = "inbox_state";
+export const inboxState = () => getSetting<State | null>(KEY, null);
+
+let running: Promise<InboxResult> | null = null;
+export type InboxResult = { ok: boolean; skipped?: string; added: number; error?: string };
+
+/** Checks for new replies. At most once a minute unless `force`; never two checks at once. */
+export function checkInbox(base: string, force = false): Promise<InboxResult> {
+  if (!inboxConfigured()) return Promise.resolve({ ok: false, skipped: "not set up", added: 0 });
+  if (running) return running;
+  running = run(base, force).finally(() => { running = null; });
+  return running;
+}
+
+async function run(base: string, force: boolean): Promise<InboxResult> {
+  const st = await inboxState();
+  if (!force && st && Date.now() - Date.parse(st.checkedAt) < 60_000) return { ok: true, skipped: "checked recently", added: 0 };
+  const client = new ImapFlow({ host: env.imapHost, port: 993, secure: true, auth: { user: env.imapUser, pass: env.imapPass }, logger: false, socketTimeout: 30_000 });
+  let added = 0;
+  try {
+    await client.connect();
+    const box = await client.mailboxOpen("INBOX", { readOnly: true });
+    const validity = String(box.uidValidity);
+    let lastUid = st && st.validity === validity ? st.lastUid : 0;
+    // First check: look back 7 days. After that: only mail that arrived since the last check.
+    const query = lastUid ? { uid: `${lastUid + 1}:*` } : { since: new Date(Date.now() - 7 * 86400e3) };
+    const found: { uid: number; from: string }[] = [];
+    for await (const m of client.fetch(query, { uid: true, envelope: true }, { uid: true })) {
+      if (m.uid <= lastUid) continue; // "N:*" always returns the newest message, even if old
+      found.push({ uid: m.uid, from: (m.envelope?.from?.[0]?.address || "").toLowerCase() });
+    }
+    const me = env.imapUser.toLowerCase();
+    for (const f of found.sort((a, b) => a.uid - b.uid)) {
+      lastUid = Math.max(lastUid, f.uid);
+      if (!f.from || f.from === me) continue;
+      const lead = await leadByEmail(f.from);
+      if (!lead) continue;
+      const msg = await client.fetchOne(String(f.uid), { source: true }, { uid: true });
+      if (!msg || !msg.source) continue;
+      const mail = await simpleParser(msg.source);
+      const text = (mail.text || (typeof mail.html === "string" ? mail.html.replace(/<[^>]+>/g, " ") : "")).trim();
+      if (!text) continue;
+      await handleInbound(lead, text, mail.subject || "", base, "email");
+      added++;
+    }
+    await setSetting(KEY, { validity, lastUid, checkedAt: new Date().toISOString(), added } satisfies State);
+    return { ok: true, added };
+  } catch (e) {
+    const x = e as { message?: string; responseText?: string; authenticationFailed?: boolean };
+    const raw = `${x.message || String(e)} ${x.responseText || ""}`.trim();
+    const error = x.authenticationFailed || /auth|credentials|login|password/i.test(raw) ? "The mailbox refused the login: check IMAP_USER and the app password (IMAP_PASS)" : `Couldn't read the mailbox: ${raw.slice(0, 160)}`;
+    await setSetting(KEY, { validity: st?.validity || "", lastUid: st?.lastUid || 0, checkedAt: new Date().toISOString(), error } satisfies State);
+    return { ok: false, added, error };
+  } finally {
+    await client.logout().catch(() => undefined);
+  }
+}

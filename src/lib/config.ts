@@ -54,6 +54,13 @@ export const env = {
    */
   sendingEnabled: bool(process.env.OUTREACH_SENDING_ENABLED, false),
   inboundSecret: process.env.INBOUND_EMAIL_SECRET || "",
+  /**
+   * Reading replies: the app checks this mailbox (IMAP, e.g. Gmail with an app password) for
+   * emails from businesses and adds them to the conversation. Falls back to SMTP_USER/SMTP_PASS.
+   */
+  imapHost: process.env.IMAP_HOST || "imap.gmail.com",
+  imapUser: process.env.IMAP_USER || process.env.SMTP_USER || "",
+  imapPass: (process.env.IMAP_PASS || process.env.SMTP_PASS || "").replace(/\s+/g, ""),
   /** Days without a reply before a follow-up draft is prepared (still needs approval). 0 = off. */
   followupDays: num(process.env.FOLLOWUP_DAYS, 4),
   maxFollowups: num(process.env.MAX_FOLLOWUPS, 1),

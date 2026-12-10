@@ -98,8 +98,9 @@ export const whatsappConfigured = () => Boolean(env.whatsappToken && env.whatsap
 /** Free click-to-chat link (the business messages us first, which opens a free service window). */
 export const waLink = (number: string, text = "") => (number ? `https://wa.me/${number.replace(/[^\d]/g, "")}${text ? `?text=${encodeURIComponent(text)}` : ""}` : "");
 export const normalizePhone = (p: string) => {
-  const d = (p || "").replace(/[^\d]/g, "");
-  if (d.length === 10) return `91${d}`; // Indian mobile without country code
+  // "00" international prefix and a trunk "0" (as in 080… or 098…) are not part of the number.
+  const d = (p || "").replace(/[^\d]/g, "").replace(/^0+/, "");
+  if (d.length === 10) return `91${d}`; // Indian number without country code
   return d.length >= 11 && d.length <= 15 ? d : "";
 };
 

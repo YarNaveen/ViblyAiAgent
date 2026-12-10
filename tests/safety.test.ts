@@ -144,6 +144,9 @@ describe("channels", () => {
   it("normalises Indian mobile numbers", () => {
     expect(normalizePhone("98765 43210")).toBe("919876543210");
     expect(normalizePhone("+91 98765-43210")).toBe("919876543210");
+    expect(normalizePhone("098765 43210")).toBe("919876543210");
+    expect(normalizePhone("080 4123 4567")).toBe("918041234567");
+    expect(normalizePhone("0044 20 7946 0958")).toBe("442079460958");
   });
   it("builds wa.me links without leaking anything else", () => {
     expect(waLink("+91 98765 43210", "Hi")).toBe("https://wa.me/919876543210?text=Hi");

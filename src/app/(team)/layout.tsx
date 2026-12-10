@@ -45,6 +45,16 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
     });
     return () => { live = false; };
   }, [router]);
+  // Opening the app also checks the reply inbox, so new email replies show up without waiting.
+  const signedIn = Boolean(me?.user);
+  useEffect(() => {
+    if (!signedIn) return;
+    fetch("/api/outreach/check-inbox", { method: "POST" }).then((r) => (r.ok ? r.json() : null))
+      .then((r: { added?: number } | null) => {
+        if (!r?.added) return;
+        fetch("/api/leads/counts").then((x) => (x.ok ? x.json() : null)).then((d: { counts?: Counts } | null) => { if (d?.counts) setCounts(d.counts); }).catch(() => null);
+      }).catch(() => null);
+  }, [signedIn]);
   useEffect(() => {
     let live = true;
     fetch("/api/leads/counts").then((r) => (r.ok ? r.json() : null)).then((d: { counts?: Counts } | null) => { if (live && d?.counts) setCounts(d.counts); }).catch(() => null);

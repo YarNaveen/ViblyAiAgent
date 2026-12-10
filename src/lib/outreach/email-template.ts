@@ -90,7 +90,7 @@ export const INDUSTRIES: [RegExp, Industry][] = [
     services: { poster: "Stylish designs for new collections, offers and festive seasons.", video: "Short videos showing your products, materials and finished spaces.", website: "A mobile-friendly catalogue website with easy WhatsApp enquiries.", ideas: "Campaign ideas for housewarming season, festivals and launches." },
     closing: (n) => `Let's help more people discover ${n} — and bring your work into their homes.`,
   })],
-  [/school|college|academy|coaching|tuition|kindergarten|preschool|play ?school|montessori|institute|education/i, P("school", "🎓", "school", "campus", {
+  [/school|college|academy|coaching|tuition|training cent|kindergarten|preschool|play ?school|montessori|institute|education/i, P("school", "🎓", "school", "campus", {
     hook: (n) => `What if parents searching for the right school nearby discover ${n}, take a look around your campus, see your classrooms and activities, and call you for admissions — all from their phone?`,
     features: ["🎓 Your school's story, vision and approach to learning.", "🏫 Photos and short videos of your campus, classrooms and labs.", "📅 Admissions information, important dates and how to apply.", "🏆 Events, achievements and student activities (with consent).", "📍 Your location, transport routes and contact details.", "📲 Direct WhatsApp and call buttons for parent enquiries."],
     scroll: `A short campus video or a bright "Admissions Open" poster can make parents stop scrolling and think, "Let's visit this school!"`,

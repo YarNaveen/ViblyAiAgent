@@ -132,7 +132,7 @@ export function detectIndustry(text: string): string | null {
   if (/restaurant|food|biryani|kitchen|hotel|dhaba|mess|tiffin|pizza|burger|dining/.test(t)) return "restaurant";
   if (/furniture|interior|sofa|mattress|home decor|carpent|modular/.test(t)) return "furniture";
   if (/hospital|clinic|dental|dentist|doctor|medical|health|diagnostic|physio|pharma/.test(t)) return "healthcare";
-  if (/school|college|academy|coaching|tuition|kindergarten|montessori|institute|education/.test(t)) return "education";
+  if (/school|college|academy|coaching|tuition|training|kindergarten|montessori|institute|education/.test(t)) return "education";
   if (/travel|tour|holiday|trip/.test(t)) return "travel";
   if (/podcast|studio|media|radio|production house/.test(t)) return "media";
   if (/cloth|fashion|boutique|saree|apparel|garment/.test(t)) return "fashion";

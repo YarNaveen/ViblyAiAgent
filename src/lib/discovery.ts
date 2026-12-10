@@ -22,7 +22,8 @@ export const TARGET_CATEGORIES = [
   "Restaurants", "Cafes", "Bakeries", "Fast food", "Jewellery shops", "Clothing stores", "Fashion boutiques",
   "Furniture stores", "Home interiors", "Beauty salons", "Spas", "Fitness centres", "Yoga studios",
   "Hospitals", "Clinics", "Dental clinics", "Real estate agencies", "Travel agencies", "Podcast & media studios",
-  "Photo studios", "Retail stores", "Supermarkets", "Mobile & electronics shops", "Opticians", "Schools", "Coaching centres", "Colleges", "Preschools & play schools",
+  "Photo studios", "Retail stores", "Supermarkets", "Mobile & electronics shops", "Opticians", "Schools", "Colleges", "Institutes", "Coaching centres", "Tuition & training centres",
+  "Preschools & play schools", "Music, dance & language schools", "Driving schools",
 ];
 
 export const jobView = (j: DiscoveryJob) => ({

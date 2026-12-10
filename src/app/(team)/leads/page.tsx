@@ -596,7 +596,7 @@ function ContactPanel({ id, lead, draft, withLink, waTo, test, onDone }: {
     window.addEventListener("vibly:contact", on);
     return () => window.removeEventListener("vibly:contact", on);
   }, []);
-  const waUrl = waTo && body ? `https://wa.me/${waTo}?text=${encodeURIComponent(body)}` : "";
+  const waUrl = waTo && body ? `https://wa.me/${waTo}?text=${encodeURIComponent(body.replace(/\*\*(.+?)\*\*/g, "*$1*"))}` : "";
   const tabBtn = (k: "email" | "whatsapp", label: string, icon: React.ReactNode, ok: boolean) => (
     <button onClick={() => setTab(k)} className={cx("flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[12.5px] font-medium transition", tab === k ? (k === "email" ? "bg-blue-600 text-white" : "bg-[#25d366] text-white") : "text-ink/70 hover:bg-slate-100")}>
       {icon}{label}{!ok && <span className={cx("text-[10.5px] font-normal", tab === k ? "text-white/80" : "text-muted")}>(none)</span>}

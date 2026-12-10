@@ -9,7 +9,7 @@ import { recoverResearch } from "@/lib/research";
 import { discoverySource } from "@/lib/outreach/find";
 import { baseUrl, emailConfigured, leadView, queuedCount, sentToday, LEAD_STATUSES, type Lead } from "@/lib/outreach";
 import { normalizePhone, testPhoneRoute } from "@/lib/channels";
-import { fillLinks } from "@/lib/outreach/websites";
+import { whatsappText } from "@/lib/outreach/websites";
 
 export const GET = authed(async ({ req, user }) => {
   const ws = wsOf(user);
@@ -51,7 +51,7 @@ export const GET = authed(async ({ req, user }) => {
     return {
       ...leadView(l), draft, last: lastBy.get(l.id) ?? null,
       wa: l.demo ? "" : testPhoneRoute(normalizePhone(l.whatsapp || l.phone), test),
-      waText: draft?.body ? fillLinks(draft.body, l, base) : "",
+      waText: draft?.body ? whatsappText(draft.body, l, base) : "",
     };
   });
   const counts: Record<string, number> = Object.fromEntries(LEAD_STATUSES.map((s) => [s, 0]));

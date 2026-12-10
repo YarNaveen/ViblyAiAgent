@@ -2,7 +2,8 @@ import crypto from "node:crypto";
 import { env } from "../config";
 import { all, audit, count, get, getSetting, insert, now, parseJson, run, uid, update } from "../db";
 import { sendingEnabled } from "../flags";
-import { fillLinks } from "./websites";
+import { fillLinks, whatsappText } from "./websites";
+import { bodyToHtml, bodyToText } from "./email-template";
 import { emailConfigured, normalizePhone, sendEmail, sendWhatsAppText, type SendResult } from "../channels";
 import { findBusinesses, enrich, discoverySource, aiSearchSource, type Enrichment } from "./find";
 import { decideReply, draftFollowup, draftOutreach, type LeadFacts } from "./agent";
@@ -126,17 +127,9 @@ export async function draftForLeads(ids: string[]) {
 export function renderEmail(l: Lead, body: string, base: string) {
   const unsub = `${base}/u/${l.token}`;
   const main = fillLinks(body, l, base);
-  const footer = [
-    "—",
-    `Mitra · AI assistant at ${env.outreachCompany}`,
-    "A person from our team reads every conversation.",
-    env.outreachAddress,
-    `Don't want emails from us? ${unsub}`,
-  ].filter(Boolean).join("\n");
-  const text = `${main}\n\n${footer}`;
-  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const linkify = (s: string) => esc(s).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>').replace(/\n/g, "<br>");
-  const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.55;color:#232825">${linkify(main)}<p style="margin-top:24px;font-size:12px;color:#6b706c">${linkify(footer)}</p></div>`;
+  const footer = [env.outreachAddress, `Don't want emails from us? ${unsub}`].filter(Boolean).join("\n");
+  const text = `${bodyToText(main)}\n\n—\n${footer}`;
+  const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#232825;max-width:640px">${bodyToHtml(main)}<p style="margin-top:28px;padding-top:12px;border-top:1px solid #e5e7eb;font-size:12px;color:#6b706c">${bodyToHtml(footer).replace(/<\/?p[^>]*>/g, "")}</p></div>`;
   return { text, html, oneClick: `${base}/api/public/lead/${l.token}/unsubscribe` };
 }
 
@@ -156,7 +149,7 @@ export async function deliver(l: Lead, m: LeadMessage, base: string): Promise<Se
     if (!to) return { ok: false, error: "No WhatsApp number" };
     if (await isPhoneSuppressed(to)) return { ok: false, error: "This number asked not to be contacted" };
     if (!(await whatsappWindowOpen(l.id))) return { ok: false, error: "WhatsApp only allows free replies within 24 hours of their last message. Send it yourself from WhatsApp." };
-    return sendWhatsAppText(to, fillLinks(m.body, l, base));
+    return sendWhatsAppText(to, whatsappText(m.body, l, base));
   }
   if (!l.email) return { ok: false, error: "No email address" };
   if (await isSuppressed(l.email)) return { ok: false, error: "Address has unsubscribed" };

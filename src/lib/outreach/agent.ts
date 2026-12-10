@@ -1,5 +1,8 @@
 import { env } from "../config";
 import { llmAvailable, structured, type ChatTurn } from "../llm";
+import { getSetting } from "../db";
+import { stripPrices } from "./prices";
+import { buildEmail, industryFor, subjectFor, type Personal, type Signature } from "./email-template";
 
 /**
  * The outreach agent: writes the first message to a business and answers their replies.
@@ -28,39 +31,72 @@ Every piece is approved by the business owner before it is published.
 Pricing: there is no fixed price list. If the business is interested, our team talks with them personally and agrees the cost for their needs.`;
 
 const RULES = `Rules you must follow:
-- You are "Mitra", an AI assistant for ${env.outreachCompany}. Never pretend to be a human. A person on the team reads every conversation.
+- You write on behalf of the ${env.outreachCompany} team. A person on the team reads and approves every message before it is sent.
 - Use only the facts given. Never invent reviews, numbers, results, awards, past clients, discounts or deadlines. No guarantees of sales or followers.
 - Be warm, brief and respectful. Indian small-business owners are busy: short sentences, plain English, no jargon, no pressure tactics, no false urgency.
 - Never mention any price, amount, rupee figure, plan cost or discount. If asked about cost, say our team will discuss it with them personally and ask if they'd like a call.
 - Never ask for passwords, OTPs, bank or card details.
-- Do not add a signature, footer or unsubscribe text: the system adds those.`;
+- Do not add a signature, footer or unsubscribe text: the system adds those.
+- Never invent anything about the business: no made-up reviews, offers, problems or products.`;
 
+/** Name, phone and tagline at the bottom of every first email. Set in the app's settings (key "signature"). */
+export async function signature(): Promise<Signature> {
+  const s = await getSetting<Partial<Signature>>("signature", {});
+  return {
+    name: s.name || process.env.OUTREACH_SENDER_NAME || `Team ${env.outreachCompany}`,
+    phone: s.phone || process.env.OUTREACH_SENDER_PHONE || "",
+    tagline: s.tagline || "Creative ideas. Smarter marketing. More ways to get noticed.",
+  };
+}
+
+type AiParts = Personal & { subject: string; sample_headline: string; sample_tagline: string };
+
+/**
+ * The first email, in the house format (see email-template.ts). The AI only writes the personal
+ * parts for this business; the structure, links, services and signature are fixed in code.
+ */
 export async function draftOutreach(f: LeadFacts): Promise<Draft> {
-  if (!(await llmAvailable())) return demoDraft(f);
-  const { data } = await structured<Draft>({
-    system: `You write the first outreach email from ${env.outreachCompany} to a local business in India.\n${SERVICES}\n${RULES}
-The email must:
-- Be under 110 words, addressed to the team at the business by its name.
-- Mention one or two specific gaps from the facts (for example no website) and how we help, politely.
-- Say they can see sample posters, social media posts, short videos and websites we made for businesses like theirs, and include the exact placeholder {{SAMPLE_LINK}} once, on its own line. Do not say these were made for them personally.
-- End with a simple yes/no question (for example "Shall I set this up for you?").
-Also write sample_headline (max 5 words) and sample_tagline (max 8 words) for the sample poster: generic and true for any business of this kind. No prices, offers, discounts or claims.`,
+  const sig = await signature();
+  if (!(await llmAvailable())) return demoDraft(f, sig);
+  const ind = industryFor(f.category);
+  const name = f.name.replace(/ \(sample\)$/, "");
+  const { data } = await structured<AiParts>({
+    system: `You are a creative marketing strategist and copywriter for ${env.outreachCompany}, an AI-powered creative marketing service (websites, promotional posters, short videos, campaign ideas) for local businesses in India.
+First understand the business from the facts: what industry it is, what it likely sells, who its customers are. Then write the personal parts of a first outreach email to it. The rest of the email (website examples, our services, how we work, signature) is added by the system.
+${RULES}
+- Write for THIS kind of business. Do not reuse café wording for a jeweller, salon, clinic or shop.
+- Never claim facts about this business that are not in the facts given (no invented dishes, products, reviews, awards, offers or problems). Describe what a business of this kind could show, in general terms.
+- For salons and beauty: only mention before-and-after photos "with client permission".
+Write:
+- subject: friendly, max 9 words, starting with one fitting emoji, mentioning ${name}. Example style: "${ind.emoji} Let's help more people discover ${name}".
+- hook: one or two sentences, a "What if someone ... discovers ${name}, ..., and decides to visit/contact — all before leaving home?" style question about how a customer could find them online. Like: "${ind.hook(name)}"
+- features: exactly 6 short lines for "Imagine your own website featuring:", each starting with one fitting emoji, specific to this industry. Like: ${JSON.stringify(ind.features)}
+- scroll: one sentence about how a short video or poster makes someone stop scrolling, ending with a short quote of what the customer thinks. Like: "${ind.scroll}"
+- closing: one warm sentence starting "Let's help more people discover ${name} —". Like: "${ind.closing(name)}"
+- sample_headline (max 5 words) and sample_tagline (max 8 words) for a sample poster: generic and true for any business of this kind.
+No prices, offers, discounts or claims anywhere.`,
     messages: [{ role: "user", content: JSON.stringify(f) }],
     schema: {
-      type: "object", additionalProperties: false, required: ["subject", "body", "sample_headline", "sample_tagline"],
-      properties: { subject: { type: "string" }, body: { type: "string" }, sample_headline: { type: "string" }, sample_tagline: { type: "string" } },
+      type: "object", additionalProperties: false, required: ["subject", "hook", "features", "scroll", "closing", "sample_headline", "sample_tagline"],
+      properties: {
+        subject: { type: "string" }, hook: { type: "string" }, features: { type: "array", items: { type: "string" } },
+        scroll: { type: "string" }, closing: { type: "string" }, sample_headline: { type: "string" }, sample_tagline: { type: "string" },
+      },
     },
     effort: "low", maxTokens: 4000, ref: "draft",
   });
-  if (!data.body.includes("{{SAMPLE_LINK}}")) data.body += "\n\nYour free sample: {{SAMPLE_LINK}}";
-  return { ...data, engine: "ai" };
+  const features = (data.features || []).map((x) => x.replace(/^\s*[-•*]\s*/, "").trim()).filter(Boolean);
+  return {
+    subject: stripPrices(data.subject || subjectFor(f.name, f.category)),
+    body: buildEmail(f, sig, { hook: data.hook, features: features.length === 6 ? features : undefined, scroll: data.scroll, closing: data.closing }),
+    sample_headline: data.sample_headline, sample_tagline: data.sample_tagline, engine: "ai",
+  };
 }
 
-function demoDraft(f: LeadFacts): Draft {
-  const gap = f.gaps.find((g) => /website/i.test(g)) ? "we noticed you don't have a website yet" : f.gaps[0] ? `we noticed: ${f.gaps[0].toLowerCase()}` : "we'd love to help more people find you";
+function demoDraft(f: LeadFacts, sig: Signature): Draft {
   return {
-    subject: `Posters and posts for ${f.name.replace(/ \(sample\)$/, "")}`,
-    body: `Hello ${f.name.replace(/ \(sample\)$/, "")} team,\n\nThis is the team at ${env.outreachCompany}. We help local ${f.category.toLowerCase() || "businesses"} in ${f.area} get more customers with ready-to-post posters, short videos and a simple website. ${gap[0].toUpperCase() + gap.slice(1)}.\n\nYou can see sample posters, social media posts, short videos and websites we made for businesses like yours here:\n{{SAMPLE_LINK}}\n\nYou approve everything before it goes live. Shall I set this up for you?`,
+    subject: subjectFor(f.name, f.category),
+    body: buildEmail(f, sig),
     sample_headline: "Now Serving Your Area",
     sample_tagline: `Visit us in ${f.area}`.slice(0, 60),
     engine: "template",

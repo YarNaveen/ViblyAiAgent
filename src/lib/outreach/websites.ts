@@ -1,5 +1,6 @@
 import { WORK } from "@/content/work";
 import { stripPrices } from "./prices";
+import { bodyToWhatsApp } from "./email-template";
 
 export { stripPrices };
 
@@ -57,3 +58,6 @@ export function fillLinks(body: string, l: { token: string; category: string }, 
   out = out.includes("{{WEBSITES}}") ? out.replaceAll("{{WEBSITES}}", block) : /\/(work|sample-websites)\//.test(out) ? out : `${out}\n\n${block}`;
   return out;
 }
+
+/** The same message for WhatsApp: links filled, **bold** turned into WhatsApp's *bold*. */
+export const whatsappText = (body: string, l: { token: string; category: string }, base: string) => bodyToWhatsApp(fillLinks(body, l, base));

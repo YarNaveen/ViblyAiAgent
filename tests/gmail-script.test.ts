@@ -33,7 +33,7 @@ describe("Gmail helper (Apps Script)", () => {
     useScript(() => ({ ok: false, error: "Gmail's daily limit is used up." }));
     const r = await sendEmail({ to: "shop@example.com", subject: "Hi", text: "x", html: "x", system: true });
     expect(r.ok).toBe(false);
-    expect(r.error).toMatch(/daily limit/);
+    expect(r.ok ? "" : r.error).toMatch(/daily limit/);
   });
   it("adds replies from known businesses once, and ignores everyone else", async () => {
     const email = `owner-${Date.now()}@cafe.example`;

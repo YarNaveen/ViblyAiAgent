@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swarnika Fine Jewellery · Sample website by Vibly</title>
+<meta name="description" content="Swarnika Fine Jewellery, Banjara Hills, Hyderabad. Bridal, temple, polki and diamond jewellery. A sample website made by Vibly.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--ivory:#f7f2ea;--paper:#efe7da;--ink:#1d1813;--muted:#7a6d5e;--gold:#b38b4d;--gold2:#e2c88f;--maroon:#4e1823;--line:rgba(29,24,19,.14);--serif:"Cormorant Garamond",Georgia,serif;--sans:"Manrope",system-ui,sans-serif;--ease:cubic-bezier(.2,.75,.15,1)}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--ivory);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.6;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+img{display:block;max-width:100%}
+a{color:inherit;text-decoration:none}
+::selection{background:var(--gold);color:#fff}
+.wrap{width:min(1240px,92vw);margin:0 auto}
+.eyebrow{font-size:12px;letter-spacing:.32em;text-transform:uppercase;color:var(--gold);font-weight:600}
+h1,h2,h3{font-family:var(--serif);font-weight:500;letter-spacing:-.01em;line-height:1.02}
+em{font-style:italic;color:var(--gold)}
+
+/* preloader */
+#pre{position:fixed;inset:0;z-index:100;background:var(--ink);display:grid;place-items:center;transition:clip-path 1.1s var(--ease) .2s;clip-path:inset(0 0 0 0)}
+#pre.done{clip-path:inset(0 0 100% 0)}
+#pre .w{font-family:var(--serif);color:var(--gold2);font-size:clamp(40px,7vw,88px);letter-spacing:.28em;display:flex;overflow:hidden}
+#pre .w span{transform:translateY(110%);animation:up .9s var(--ease) forwards}
+#pre .bar{position:absolute;bottom:18%;left:50%;width:180px;height:1px;background:rgba(226,200,143,.2);transform:translateX(-50%);overflow:hidden}
+#pre .bar i{position:absolute;inset:0;background:var(--gold2);transform-origin:left;animation:fill 1.4s var(--ease) forwards}
+@keyframes up{to{transform:none}}
+@keyframes fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+/* cursor */
+.cur,.cur2{position:fixed;top:0;left:0;pointer-events:none;z-index:90;border-radius:50%;transform:translate(-50%,-50%)}
+.cur{width:8px;height:8px;background:var(--gold)}
+.cur2{width:40px;height:40px;border:1px solid var(--gold);transition:width .35s var(--ease),height .35s var(--ease),background .35s}
+.cur2.big{width:86px;height:86px;background:rgba(179,139,77,.12)}
+.cur2 b{position:absolute;inset:0;display:grid;place-items:center;font:600 10px var(--sans);letter-spacing:.2em;color:var(--gold);opacity:0;transition:opacity .3s}
+.cur2.big b{opacity:1}
+@media (hover:none){.cur,.cur2{display:none}}
+
+/* progress */
+#prog{position:fixed;top:0;left:0;height:2px;background:linear-gradient(90deg,var(--gold),var(--gold2));z-index:60;width:0}
+
+/* nav */
+nav{position:fixed;top:0;left:0;right:0;z-index:50;transition:transform .5s var(--ease),background .4s,padding .4s;padding:22px 0}
+nav.solid{background:rgba(247,242,234,.86);backdrop-filter:blur(14px);padding:12px 0;border-bottom:1px solid var(--line)}
+nav.hide{transform:translateY(-100%)}
+nav .wrap{display:flex;align-items:center;justify-content:space-between;gap:24px}
+.logo{display:flex;align-items:center;gap:12px}
+.logo svg{width:38px;height:38px}
+.logo span{font-family:var(--serif);font-size:24px;letter-spacing:.24em;font-weight:600}
+.logo small{display:block;font:600 9px var(--sans);letter-spacing:.42em;color:var(--muted);margin-top:-2px}
+nav ul{display:flex;gap:34px;list-style:none;font-size:14px;font-weight:500}
+nav ul a{position:relative}
+nav ul a:after{content:"";position:absolute;left:0;right:0;bottom:-4px;height:1px;background:var(--gold);transform:scaleX(0);transform-origin:right;transition:transform .5s var(--ease)}
+nav ul a:hover:after{transform:scaleX(1);transform-origin:left}
+.btn{display:inline-flex;align-items:center;gap:10px;padding:14px 26px;border-radius:999px;background:var(--ink);color:var(--ivory);font-size:14px;font-weight:600;letter-spacing:.02em;position:relative;overflow:hidden;isolation:isolate;transition:color .4s}
+.btn:before{content:"";position:absolute;inset:0;background:var(--gold);border-radius:inherit;transform:translateY(101%);transition:transform .5s var(--ease);z-index:-1}
+.btn:hover:before{transform:none}
+.btn.line{background:transparent;color:var(--ink);border:1px solid var(--ink)}
+.btn.line:hover{color:#fff}
+.btn svg{width:16px;height:16px;transition:transform .4s var(--ease)}
+.btn:hover svg{transform:translateX(4px) rotate(-45deg)}
+@media(max-width:900px){nav ul{display:none}}
+
+/* hero */
+.hero{min-height:100vh;position:relative;display:grid;grid-template-columns:1.05fr .95fr;align-items:end;padding:140px 0 70px;gap:5vw;overflow:hidden}
+.hero h1{font-size:clamp(52px,7.6vw,124px)}
+.line{display:block;overflow:hidden;padding-bottom:.06em}
+.line>span{display:inline-block;transform:translateY(105%);transition:transform 1.2s var(--ease)}
+.ready .line>span{transform:none}
+.hero p{max-width:440px;color:var(--muted);margin:28px 0 36px;font-size:17px}
+.hero .ctas{display:flex;gap:14px;flex-wrap:wrap}
+.hero .pic{position:relative;height:min(78vh,760px);border-radius:240px 240px 8px 8px;overflow:hidden;clip-path:inset(100% 0 0 0 round 240px 240px 8px 8px);transition:clip-path 1.6s var(--ease) .3s}
+.ready .hero .pic{clip-path:inset(0 0 0 0 round 240px 240px 8px 8px)}
+.hero .pic img{width:100%;height:115%;object-fit:cover;transform:scale(1.18);transition:transform 2.6s var(--ease) .3s}
+.ready .hero .pic img{transform:scale(1)}
+.tag{position:absolute;left:-36px;bottom:70px;background:var(--ivory);padding:16px 20px;border-radius:14px;box-shadow:0 30px 60px -20px rgba(29,24,19,.35);display:flex;gap:14px;align-items:center;animation:float 6s ease-in-out infinite}
+.tag img{width:54px;height:54px;border-radius:10px;object-fit:cover}
+.tag b{font-family:var(--serif);font-size:20px;display:block;line-height:1.1}
+.tag small{color:var(--muted);font-size:12px}
+@keyframes float{50%{transform:translateY(-12px)}}
+.spin{position:absolute;right:4%;top:120px;width:120px;height:120px;animation:rot 18s linear infinite}
+.spin text{font:600 10.5px var(--sans);letter-spacing:.36em;fill:var(--ink);text-transform:uppercase}
+@keyframes rot{to{transform:rotate(360deg)}}
+.scroll{position:absolute;left:50%;bottom:22px;font-size:11px;letter-spacing:.3em;color:var(--muted);text-transform:uppercase;display:flex;flex-direction:column;align-items:center;gap:10px}
+.scroll i{width:1px;height:44px;background:linear-gradient(var(--gold),transparent);animation:drip 2s ease-in-out infinite;transform-origin:top}
+@keyframes drip{0%{transform:scaleY(0)}50%{transform:scaleY(1)}100%{transform:scaleY(1);opacity:0}}
+@media(max-width:900px){.hero{grid-template-columns:1fr;padding-top:120px}.hero .pic{height:60vh}.tag{left:12px}.spin{display:none}}
+
+/* marquee */
+.marq{border-block:1px solid var(--line);padding:26px 0;overflow:hidden;white-space:nowrap;background:var(--paper)}
+.marq div{display:inline-flex;gap:46px;animation:mq 32s linear infinite;font-family:var(--serif);font-size:clamp(30px,4vw,54px);font-style:italic}
+.marq span{display:inline-flex;align-items:center;gap:46px}
+.marq span:after{content:"✦";font-style:normal;color:var(--gold);font-size:.5em}
+@keyframes mq{to{transform:translateX(-50%)}}
+
+/* statement */
+.statement{padding:170px 0 130px}
+.statement p{font-family:var(--serif);font-size:clamp(32px,4.4vw,64px);line-height:1.12;max-width:1100px}
+.statement .w{opacity:.14;transition:opacity .25s}
+.statement .w.on{opacity:1}
+.statement .sig{display:flex;align-items:center;gap:18px;margin-top:48px;color:var(--muted);font-size:14px}
+.statement .sig img{width:56px;height:56px;border-radius:50%;object-fit:cover}
+
+/* horizontal collections */
+.hz{height:420vh;position:relative}
+.hz .stick{position:sticky;top:0;height:100vh;overflow:hidden;display:flex;flex-direction:column;justify-content:center}
+.hz .head{display:flex;justify-content:space-between;align-items:end;margin-bottom:42px}
+.hz h2{font-size:clamp(44px,6vw,92px)}
+.hz .count{font-family:var(--serif);font-size:22px;color:var(--muted)}
+.track{display:flex;gap:28px;padding-left:4vw;will-change:transform}
+.col{flex:0 0 min(420px,78vw);position:relative}
+.col .ph{height:min(58vh,540px);border-radius:6px;overflow:hidden;position:relative}
+.col .ph img{width:100%;height:100%;object-fit:cover;transition:transform 1.4s var(--ease)}
+.col:hover .ph img{transform:scale(1.08)}
+.col .ph:after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 55%,rgba(29,24,19,.55))}
+.col .num{position:absolute;top:18px;left:20px;z-index:2;color:#fff;font:600 12px var(--sans);letter-spacing:.3em}
+.col h3{font-size:34px;margin-top:18px}
+.col p{color:var(--muted);font-size:14px}
+.col.intro{flex-basis:min(360px,70vw);display:flex;flex-direction:column;justify-content:center}
+.col.intro p{font-size:17px;margin:18px 0 28px}
+
+/* bridal split */
+.bridal{padding:150px 0;display:grid;grid-template-columns:1fr 1fr;gap:7vw;align-items:center}
+.stack{position:relative;height:720px}
+.stack .a{position:absolute;left:0;top:0;width:72%;height:84%;border-radius:4px;overflow:hidden}
+.stack .b{position:absolute;right:0;bottom:0;width:48%;height:52%;border-radius:4px;overflow:hidden;border:10px solid var(--ivory)}
+.stack img{width:100%;height:120%;object-fit:cover}
+.stack .seal{position:absolute;right:8%;top:6%;width:120px;height:120px;border-radius:50%;background:var(--maroon);color:var(--gold2);display:grid;place-items:center;text-align:center;font-family:var(--serif);font-size:20px;line-height:1.05;animation:float 7s ease-in-out infinite}
+.bridal h2{font-size:clamp(44px,5.4vw,82px);margin:20px 0}
+.bridal ul{list-style:none;margin:34px 0 40px;border-top:1px solid var(--line)}
+.bridal li{display:flex;justify-content:space-between;padding:18px 0;border-bottom:1px solid var(--line);font-size:15px;transition:padding .4s var(--ease),color .3s;cursor:default}
+.bridal li:hover{padding-left:14px;color:var(--gold)}
+.bridal li span{color:var(--muted)}
+@media(max-width:900px){.bridal{grid-template-columns:1fr}.stack{height:520px}}
+
+/* numbers */
+.nums{background:var(--ink);color:var(--ivory);padding:120px 0;position:relative;overflow:hidden}
+.nums .glow{position:absolute;width:640px;height:640px;border-radius:50%;background:radial-gradient(circle,rgba(179,139,77,.35),transparent 65%);filter:blur(10px);top:-200px;right:-160px;animation:float 10s ease-in-out infinite}
+.nums .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;position:relative}
+.nums .n{border-left:1px solid rgba(247,242,234,.16);padding-left:24px}
+.nums b{font-family:var(--serif);font-size:clamp(54px,6vw,92px);font-weight:500;color:var(--gold2);display:block;line-height:1}
+.nums small{color:rgba(247,242,234,.6);font-size:14px}
+@media(max-width:900px){.nums .grid{grid-template-columns:1fr 1fr;row-gap:50px}}
+
+/* process */
+.process{padding:150px 0}
+.process .top{display:flex;justify-content:space-between;align-items:end;gap:40px;margin-bottom:70px}
+.process h2{font-size:clamp(44px,5.4vw,82px);max-width:640px}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:26px;position:relative}
+.steps:before{content:"";position:absolute;top:27px;left:0;right:0;height:1px;background:var(--line)}
+.steps .fillline{position:absolute;top:27px;left:0;height:1px;background:var(--gold);width:0;transition:width 2.2s var(--ease)}
+.steps.in .fillline{width:100%}
+.step .dot{width:56px;height:56px;border-radius:50%;border:1px solid var(--gold);background:var(--ivory);display:grid;place-items:center;font-family:var(--serif);font-size:22px;color:var(--gold);position:relative;transition:background .4s,color .4s}
+.step:hover .dot{background:var(--gold);color:#fff}
+.step h3{font-size:30px;margin:26px 0 10px}
+.step p{color:var(--muted);font-size:14.5px}
+@media(max-width:900px){.steps{grid-template-columns:1fr 1fr;row-gap:50px}.steps:before,.steps .fillline{display:none}}
+
+/* products */
+.shop{padding:40px 0 150px}
+.shop .top{display:flex;justify-content:space-between;align-items:end;margin-bottom:46px;gap:20px;flex-wrap:wrap}
+.shop h2{font-size:clamp(44px,5.4vw,82px)}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tabs button{border:1px solid var(--line);background:transparent;padding:10px 18px;border-radius:999px;font:500 13px var(--sans);cursor:pointer;transition:all .3s}
+.tabs button.on,.tabs button:hover{background:var(--ink);color:var(--ivory);border-color:var(--ink)}
+.prods{display:grid;grid-template-columns:repeat(3,1fr);gap:30px}
+.prod{transition:opacity .5s,transform .5s var(--ease)}
+.prod.out{opacity:.15;transform:scale(.96)}
+.prod .ph{aspect-ratio:4/5;border-radius:6px;overflow:hidden;position:relative;background:var(--paper);transform-style:preserve-3d;transition:transform .2s}
+.prod .ph img{width:100%;height:100%;object-fit:cover;transition:transform 1.2s var(--ease),filter .6s}
+.prod:hover .ph img{transform:scale(1.07)}
+.prod .q{position:absolute;left:16px;right:16px;bottom:16px;background:rgba(247,242,234,.92);backdrop-filter:blur(8px);padding:12px 16px;border-radius:999px;font-size:13px;font-weight:600;display:flex;justify-content:space-between;transform:translateY(140%);transition:transform .6s var(--ease)}
+.prod:hover .q{transform:none}
+.prod .badge{position:absolute;top:14px;left:14px;background:var(--maroon);color:var(--gold2);font-size:11px;letter-spacing:.14em;text-transform:uppercase;padding:6px 10px;border-radius:999px}
+.prod h3{font-size:26px;margin-top:16px}
+.prod p{color:var(--muted);font-size:13.5px}
+@media(max-width:900px){.prods{grid-template-columns:1fr 1fr;gap:18px}}
+
+/* testimonials */
+.voices{background:var(--paper);padding:140px 0;text-align:center;position:relative;overflow:hidden}
+.voices .big{font-family:var(--serif);font-size:280px;line-height:.6;color:var(--gold);opacity:.25;height:120px}
+.quote{min-height:220px;position:relative}
+.quote blockquote{position:absolute;inset:0;font-family:var(--serif);font-size:clamp(28px,3.4vw,48px);line-height:1.18;max-width:980px;margin:0 auto;opacity:0;transform:translateY(24px);transition:opacity .8s,transform .8s var(--ease)}
+.quote blockquote.on{opacity:1;transform:none}
+.quote cite{display:block;margin-top:24px;font:600 13px var(--sans);letter-spacing:.2em;text-transform:uppercase;color:var(--muted);font-style:normal}
+.dots{display:flex;gap:10px;justify-content:center;margin-top:30px}
+.dots i{width:28px;height:2px;background:var(--line);cursor:pointer;position:relative;overflow:hidden}
+.dots i.on:after{content:"";position:absolute;inset:0;background:var(--gold);animation:fill 6s linear forwards;transform-origin:left}
+
+/* appointment */
+.book{background:var(--maroon);color:var(--ivory);padding:150px 0;position:relative;overflow:hidden}
+.book .grid{display:grid;grid-template-columns:1.1fr .9fr;gap:6vw;align-items:center}
+.shimmer{background:linear-gradient(110deg,var(--gold2) 20%,#fff6df 40%,var(--gold2) 60%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:sh 4s linear infinite}
+@keyframes sh{to{background-position:-250% 0}}
+.book h2{font-size:clamp(48px,6vw,96px)}
+.book p{color:rgba(247,242,234,.7);margin-top:24px;max-width:460px}
+form{display:grid;gap:14px}
+.f{position:relative}
+.f input,.f select{width:100%;background:transparent;border:0;border-bottom:1px solid rgba(247,242,234,.3);padding:18px 0 10px;color:var(--ivory);font:500 16px var(--sans);outline:none;transition:border-color .3s}
+.f select option{color:var(--ink)}
+.f input:focus{border-color:var(--gold2)}
+.f label{position:absolute;left:0;top:18px;color:rgba(247,242,234,.55);font-size:15px;pointer-events:none;transition:all .3s var(--ease)}
+.f input:focus+label,.f input:not(:placeholder-shown)+label{top:-4px;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--gold2)}
+form .btn{background:var(--gold2);color:var(--ink);justify-content:center;margin-top:14px}
+form .btn:before{background:#fff}
+.sparkle{position:absolute;width:6px;height:6px;background:var(--gold2);border-radius:50%;box-shadow:0 0 12px var(--gold2);animation:tw 3s ease-in-out infinite}
+@keyframes tw{50%{opacity:.15;transform:scale(.4)}}
+@media(max-width:900px){.book .grid{grid-template-columns:1fr}}
+
+/* visit + footer */
+.visit{padding:130px 0;display:grid;grid-template-columns:repeat(3,1fr);gap:40px;border-bottom:1px solid var(--line)}
+.visit h3{font-size:30px;margin-bottom:12px}
+.visit p{color:var(--muted)}
+.visit a{border-bottom:1px solid var(--gold)}
+@media(max-width:900px){.visit{grid-template-columns:1fr}}
+footer{padding:60px 0 120px;overflow:hidden}
+footer .row{display:flex;justify-content:space-between;color:var(--muted);font-size:13px;flex-wrap:wrap;gap:16px}
+.huge{font-family:var(--serif);font-size:19vw;line-height:.85;letter-spacing:-.02em;display:flex;justify-content:center;margin-top:40px}
+.huge span{display:inline-block;transform:translateY(100%);opacity:0;transition:transform 1.2s var(--ease),opacity 1.2s}
+.huge.in span{transform:none;opacity:1}
+
+/* reveal helpers */
+[data-r]{opacity:0;transform:translateY(40px);transition:opacity 1.1s var(--ease),transform 1.1s var(--ease)}
+[data-r="fade"]{transform:none}
+[data-r="clip"]{opacity:1;transform:none;clip-path:inset(0 0 100% 0);transition:clip-path 1.4s var(--ease)}
+[data-r="scale"]{transform:scale(.9)}
+[data-r].in{opacity:1;transform:none;clip-path:inset(0 0 0 0)}
+
+/* sample bar */
+.vb{position:fixed;left:16px;bottom:16px;z-index:70;display:flex;align-items:center;gap:6px;background:#121212;color:#fff;border-radius:999px;padding:6px 6px 6px 14px;font:500 13px system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.vb a.b{background:#fff;color:#111;border-radius:999px;padding:7px 14px;font-weight:600}
+.vb span{color:#aaa;padding:0 8px}
+.toast{position:fixed;left:50%;bottom:84px;transform:translate(-50%,30px);opacity:0;background:var(--ink);color:#fff;padding:12px 20px;border-radius:999px;font-size:14px;z-index:80;transition:all .5s var(--ease)}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}[data-r],.line>span,.huge span{opacity:1!important;transform:none!important;clip-path:none!important}.hero .pic{clip-path:none}}
+</style>
+</head>
+<body>
+<div id="pre"><div class="w"><span style="animation-delay:.05s">S</span><span style="animation-delay:.1s">W</span><span style="animation-delay:.15s">A</span><span style="animation-delay:.2s">R</span><span style="animation-delay:.25s">N</span><span style="animation-delay:.3s">I</span><span style="animation-delay:.35s">K</span><span style="animation-delay:.4s">A</span></div><div class="bar"><i></i></div></div>
+<div class="cur"></div><div class="cur2"><b>VIEW</b></div>
+<div id="prog"></div>
+
+<nav id="nav"><div class="wrap">
+  <a href="#" class="logo" aria-label="Swarnika home">
+    <svg viewBox="0 0 40 40" fill="none"><path d="M20 2 37 20 20 38 3 20Z" stroke="#b38b4d" stroke-width="1.4"/><path d="M20 9 30 20 20 31 10 20Z" fill="#b38b4d" opacity=".18"/><path d="M24.5 15.5c-1-1.5-2.6-2.2-4.5-2.2-2.4 0-4 1.3-4 3.1 0 4.3 8.6 2.4 8.6 7 0 2-1.9 3.4-4.6 3.4-2 0-3.8-.9-4.8-2.4" stroke="#1d1813" stroke-width="1.6" stroke-linecap="round"/></svg>
+    <div><span>SWARNIKA</span><small>FINE JEWELLERY</small></div>
+  </a>
+  <ul><li><a href="#collections">Collections</a></li><li><a href="#bridal">Bridal</a></li><li><a href="#craft">Craft</a></li><li><a href="#shop">Pieces</a></li><li><a href="#visit">Visit</a></li></ul>
+  <a href="#book" class="btn mag">Book a visit <svg viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.6"/></svg></a>
+</div></nav>
+
+<header class="wrap hero" id="top">
+  <div>
+    <div class="eyebrow" data-r="fade">Banjara Hills · Hyderabad · Since 1987</div>
+    <h1 style="margin-top:22px"><span class="line"><span>Heirlooms,</span></span><span class="line"><span style="transition-delay:.12s">made for the</span></span><span class="line"><span style="transition-delay:.24s"><em>moments</em> you'll</span></span><span class="line"><span style="transition-delay:.36s">remember.</span></span></h1>
+    <p data-r>Handcrafted bridal, temple, polki and diamond jewellery, made by our karigars in Hyderabad and finished by hand, one piece at a time.</p>
+    <div class="ctas" data-r><a href="#collections" class="btn mag">Explore collections <svg viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.6"/></svg></a><a href="#book" class="btn line mag">Book a private viewing</a></div>
+  </div>
+  <div style="position:relative">
+    <div class="pic"><img data-speed="-0.08" src="https://images.pexels.com/photos/30825617/pexels-photo-30825617.jpeg?auto=compress&cs=tinysrgb&w=1400" alt="Model wearing a Swarnika kundan necklace and jhumkas"></div>
+    <div class="tag"><img src="https://images.pexels.com/photos/37485307/pexels-photo-37485307.jpeg?auto=compress&cs=tinysrgb&w=200" alt=""><div><b>The Temple Edit</b><small>New in store this season</small></div></div>
+  </div>
+  <svg class="spin" viewBox="0 0 120 120"><defs><path id="c" d="M60 60m-46 0a46 46 0 1 1 92 0a46 46 0 1 1-92 0"/></defs><text><textPath href="#c">Handcrafted · Hallmarked · Heirloom ·</textPath></text><path d="M60 46 74 60 60 74 46 60Z" fill="#b38b4d"/></svg>
+  <div class="scroll">Scroll<i></i></div>
+</header>
+
+<div class="marq" aria-hidden="true"><div><span>Bridal</span><span>Temple</span><span>Polki</span><span>Diamond</span><span>Everyday gold</span><span>Jhumkas</span><span>Bangles</span><span>Bridal</span><span>Temple</span><span>Polki</span><span>Diamond</span><span>Everyday gold</span><span>Jhumkas</span><span>Bangles</span></div></div>
+
+<section class="wrap statement">
+  <div class="eyebrow" data-r="fade">Our story</div>
+  <p id="stmt" style="margin-top:24px">Three generations of our family have sat at the same workbench in Hyderabad. We still sketch every design by hand, set every stone under a lamp, and polish every piece until it carries the light of the moment it was made for.</p>
+  <div class="sig" data-r><img src="https://images.pexels.com/photos/20838859/pexels-photo-20838859.jpeg?auto=compress&cs=tinysrgb&w=200" alt=""><div><b style="color:var(--ink)">Lakshmi Rao</b><br>Third-generation owner</div></div>
+</section>
+
+<section class="hz" id="collections"><div class="stick">
+  <div class="wrap head"><h2 data-r>The <em>collections</em></h2><div class="count"><span id="hzc">01</span> / 05</div></div>
+  <div class="track" id="track">
+    <div class="col intro"><div class="eyebrow">Five worlds of gold</div><p>From a bride's first necklace to the studs you wear every day, every Swarnika piece begins as a pencil sketch.</p><a href="#shop" class="btn line mag" style="align-self:flex-start">See pieces</a></div>
+    <div class="col hov"><div class="ph"><span class="num">01</span><img src="https://images.pexels.com/photos/28941551/pexels-photo-28941551.jpeg?auto=compress&cs=tinysrgb&w=900" alt="Bride in front of a mirror"></div><h3>Bridal</h3><p>Rani haars, chokers and matha pattis for the big day.</p></div>
+    <div class="col hov"><div class="ph"><span class="num">02</span><img src="https://images.pexels.com/photos/37485307/pexels-photo-37485307.jpeg?auto=compress&cs=tinysrgb&w=900" alt="Gold temple bangles"></div><h3>Temple</h3><p>Lakshmi motifs and antique finishes inspired by South Indian temples.</p></div>
+    <div class="col hov"><div class="ph"><span class="num">03</span><img src="https://images.pexels.com/photos/39017189/pexels-photo-39017189.jpeg?auto=compress&cs=tinysrgb&w=900" alt="Loose diamonds"></div><h3>Diamond</h3><p>Certified stones, set in solitaires, studs and eternity bands.</p></div>
+    <div class="col hov"><div class="ph"><span class="num">04</span><img src="https://images.pexels.com/photos/7514818/pexels-photo-7514818.jpeg?auto=compress&cs=tinysrgb&w=900" alt="Pearl necklace"></div><h3>Everyday</h3><p>Light chains, pearls and pendants you'll never take off.</p></div>
+    <div class="col hov"><div class="ph"><span class="num">05</span><img src="https://images.pexels.com/photos/37601639/pexels-photo-37601639.jpeg?auto=compress&cs=tinysrgb&w=900" alt="Gold jhumka earring"></div><h3>Jhumkas</h3><p>Bells, peacocks and filigree that dance when you laugh.</p></div>
+  </div>
+</div></section>
+
+<section class="wrap bridal" id="bridal">
+  <div class="stack">
+    <div class="a" data-r="clip"><img data-speed="-0.06" src="https://images.pexels.com/photos/39926366/pexels-photo-39926366.jpeg?auto=compress&cs=tinysrgb&w=1100" alt="Two brides in lehengas and kundan jewellery"></div>
+    <div class="b" data-r="clip" style="transition-delay:.25s"><img data-speed="0.05" src="https://images.pexels.com/photos/8705787/pexels-photo-8705787.jpeg?auto=compress&cs=tinysrgb&w=800" alt="Jewellery being laid out on red velvet"></div>
+    <div class="seal">The<br><em style="color:#fff6df">Bridal</em><br>Edit</div>
+  </div>
+  <div>
+    <div class="eyebrow" data-r="fade">For the bride</div>
+    <h2 data-r>Every bride deserves a piece that's <em>only hers.</em></h2>
+    <p data-r style="color:var(--muted);max-width:460px">Sit with our designers, bring your lehenga or saree, and we'll sketch a set around it: colours, weight, stones and the story you want it to tell.</p>
+    <ul data-r><li>Bridal consultation <span>60 min, by appointment</span></li><li>Custom sketches <span>within 3 days</span></li><li>Family heirloom redesign <span>old gold, new life</span></li><li>Trousseau planning <span>for the whole family</span></li></ul>
+    <a href="#book" class="btn mag" data-r>Plan my bridal set <svg viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.6"/></svg></a>
+  </div>
+</section>
+
+<section class="nums" id="craft"><div class="glow"></div><div class="wrap grid">
+  <div class="n" data-r><b><span data-count="38">0</span></b><small>years at the same workbench</small></div>
+  <div class="n" data-r style="transition-delay:.1s"><b><span data-count="15">0</span>k+</b><small>families who came back</small></div>
+  <div class="n" data-r style="transition-delay:.2s"><b><span data-count="120">0</span>+</b><small>master karigars</small></div>
+  <div class="n" data-r style="transition-delay:.3s"><b><span data-count="100">0</span>%</b><small>hallmarked gold</small></div>
+</div></section>
+
+<section class="wrap process">
+  <div class="top"><h2 data-r>From <em>sketch</em> to heirloom</h2><p data-r style="max-width:360px;color:var(--muted)">Four steps, all under one roof, so nothing about your piece is left to chance.</p></div>
+  <div class="steps" id="steps"><div class="fillline"></div>
+    <div class="step" data-r><div class="dot">i</div><h3>Sketch</h3><p>Hand-drawn designs, refined with you until they feel right.</p></div>
+    <div class="step" data-r style="transition-delay:.15s"><div class="dot">ii</div><h3>Craft</h3><p>Our karigars shape the gold by hand, the way it's been done for centuries.</p></div>
+    <div class="step" data-r style="transition-delay:.3s"><div class="dot">iii</div><h3>Set</h3><p>Every stone is set and checked under magnification.</p></div>
+    <div class="step" data-r style="transition-delay:.45s"><div class="dot">iv</div><h3>Polish</h3><p>Hand-finished, hallmarked and packed in our signature box.</p></div>
+  </div>
+</section>
+
+<section class="wrap shop" id="shop">
+  <div class="top"><h2 data-r>Signature <em>pieces</em></h2><div class="tabs" data-r><button class="on" data-f="all">All</button><button data-f="neck">Necklaces</button><button data-f="ring">Rings</button><button data-f="ear">Earrings</button></div></div>
+  <div class="prods">
+    <div class="prod hov" data-k="neck" data-r><div class="ph tilt"><span class="badge">Bestseller</span><img src="https://images.pexels.com/photos/10862233/pexels-photo-10862233.jpeg?auto=compress&cs=tinysrgb&w=800" alt="Statement necklace"><div class="q">Enquire on WhatsApp <span>→</span></div></div><h3>Noor Statement Haar</h3><p>22k gold · polki · pearls</p></div>
+    <div class="prod hov" data-k="ring" data-r style="transition-delay:.1s"><div class="ph tilt"><img src="https://images.pexels.com/photos/2732096/pexels-photo-2732096.jpeg?auto=compress&cs=tinysrgb&w=800" alt="Solitaire ring"><div class="q">Enquire on WhatsApp <span>→</span></div></div><h3>Tara Solitaire</h3><p>18k white gold · certified diamond</p></div>
+    <div class="prod hov" data-k="neck" data-r style="transition-delay:.2s"><div class="ph tilt"><span class="badge">New</span><img src="https://images.pexels.com/photos/20838859/pexels-photo-20838859.jpeg?auto=compress&cs=tinysrgb&w=800" alt="Model wearing a diamond necklace"><div class="q">Enquire on WhatsApp <span>→</span></div></div><h3>Chandni Necklace</h3><p>18k gold · diamonds</p></div>
+    <div class="prod hov" data-k="neck" data-r><div class="ph tilt"><img src="https://images.pexels.com/photos/7700270/pexels-photo-7700270.jpeg?auto=compress&cs=tinysrgb&w=800" alt="Diamond pendants"><div class="q">Enquire on WhatsApp <span>→</span></div></div><h3>Bindu Pendants</h3><p>18k gold · single diamond</p></div>
+    <div class="prod hov" data-k="ear" data-r style="transition-delay:.1s"><div class="ph tilt"><img src="https://images.pexels.com/photos/10082804/pexels-photo-10082804.jpeg?auto=compress&cs=tinysrgb&w=800" alt="Woman wearing earrings"><div class="q">Enquire on WhatsApp <span>→</span></div></div><h3>Meher Drops</h3><p>22k gold · emerald beads</p></div>
+    <div class="prod hov" data-k="ring" data-r style="transition-delay:.2s"><div class="ph tilt"><span class="badge">Couples</span><img src="https://images.pexels.com/photos/18706408/pexels-photo-18706408.jpeg?auto=compress&cs=tinysrgb&w=800" alt="Couple exchanging rings"><div class="q">Enquire on WhatsApp <span>→</span></div></div><h3>Saath Bands</h3><p>Matching bands · engraved inside</p></div>
+  </div>
+</section>
+
+<section class="voices">
+  <div class="big">“</div>
+  <div class="wrap quote" id="quote">
+    <blockquote class="on">They redesigned my grandmother's haar for my wedding. It still feels like hers, and now it feels like mine too.<cite>Ananya · Jubilee Hills</cite></blockquote>
+    <blockquote>We visited four stores. At Swarnika they sketched our engagement rings in front of us, and we knew.<cite>Rohit &amp; Sneha · Gachibowli</cite></blockquote>
+    <blockquote>The temple set they made for my daughter's Bharatanatyam arangetram was absolutely stunning.<cite>Padma · Secunderabad</cite></blockquote>
+  </div>
+  <div class="dots" id="dots"><i class="on"></i><i></i><i></i></div>
+</section>
+
+<section class="book" id="book">
+  <span class="sparkle" style="top:18%;left:8%"></span><span class="sparkle" style="top:70%;left:44%;animation-delay:1s"></span><span class="sparkle" style="top:30%;right:10%;animation-delay:2s"></span>
+  <div class="wrap grid">
+    <div><div class="eyebrow" style="color:var(--gold2)" data-r="fade">Private viewing</div><h2 class="shimmer" style="margin-top:20px" data-r>Try it on. Take your time.</h2><p data-r>Book a private appointment at our Banjara Hills store. Tea is on us; there's no rush, and no pressure to buy.</p></div>
+    <form id="form" data-r>
+      <div class="f"><input id="n" placeholder=" " required><label for="n">Your name</label></div>
+      <div class="f"><input id="p" placeholder=" " inputmode="tel" required><label for="p">Phone number</label></div>
+      <div class="f"><input id="d" placeholder=" " type="text" onfocus="this.type='date'"><label for="d">Preferred date</label></div>
+      <div class="f"><select aria-label="Interested in"><option>Bridal set</option><option>Engagement rings</option><option>Temple jewellery</option><option>Everyday gold</option><option>Heirloom redesign</option></select></div>
+      <button class="btn mag" type="submit">Request appointment</button>
+    </form>
+  </div>
+</section>
+
+<section class="wrap visit" id="visit">
+  <div data-r><div class="eyebrow">Visit</div><h3>Banjara Hills</h3><p>Road No. 12, Banjara Hills<br>Hyderabad, Telangana</p></div>
+  <div data-r style="transition-delay:.1s"><div class="eyebrow">Hours</div><h3>Open daily</h3><p>10:30 am – 8:30 pm<br>Sundays by appointment</p></div>
+  <div data-r style="transition-delay:.2s"><div class="eyebrow">Talk to us</div><h3>Call or WhatsApp</h3><p><a href="#">+91 90000 12345</a><br><a href="#">@swarnika.jewels</a></p></div>
+</section>
+
+<footer>
+  <div class="wrap row"><span>© 2026 Swarnika Fine Jewellery · Hyderabad</span><span>Instagram · Facebook · YouTube</span></div>
+  <div class="huge" id="huge"></div>
+</footer>
+
+<div class="vb"><a href="../">← All samples</a><span>Sample jewellery site</span><a class="b" target="_blank" href="https://yarnaveen.github.io/Vibly/contact/">Make mine</a></div>
+<div class="toast" id="toast">This is a sample website made by Vibly ✦</div>
+
+<script>
+(function(){
+const $=(s,c=document)=>c.querySelector(s),$$=(s,c=document)=>[...c.querySelectorAll(s)];
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+// preloader
+addEventListener('load',()=>setTimeout(()=>{$('#pre').classList.add('done');document.body.classList.add('ready')},reduce?0:1500));
+setTimeout(()=>{$('#pre').classList.add('done');document.body.classList.add('ready')},3500);
+// reveal
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.15});
+$$('[data-r]').forEach(el=>io.observe(el));
+// statement words
+const st=$('#stmt');st.innerHTML=st.textContent.split(' ').map(w=>`<span class="w">${w}</span>`).join(' ');
+const words=$$('.w',st);
+// footer wordmark
+$('#huge').innerHTML='Swarnika'.split('').map((c,i)=>`<span style="transition-delay:${i*70}ms">${c}</span>`).join('');
+const fo=new IntersectionObserver(es=>es.forEach(e=>e.isIntersecting&&e.target.classList.add('in')),{threshold:.3});fo.observe($('#huge'));fo.observe($('#steps'));
+// counters
+const co=new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)return;co.unobserve(e.target);const el=e.target,to=+el.dataset.count,t0=performance.now();const tick=t=>{const p=Math.min(1,(t-t0)/1800),v=1-Math.pow(1-p,3);el.textContent=Math.round(to*v);p<1&&requestAnimationFrame(tick)};requestAnimationFrame(tick)}),{threshold:.6});
+$$('[data-count]').forEach(el=>co.observe(el));
+// scroll effects
+const nav=$('#nav'),prog=$('#prog'),hz=$('.hz'),track=$('#track'),hzc=$('#hzc'),par=$$('[data-speed]');let last=0;
+function onScroll(){const y=scrollY,h=document.documentElement.scrollHeight-innerHeight;prog.style.width=(y/h*100)+'%';
+  nav.classList.toggle('solid',y>40);nav.classList.toggle('hide',y>last&&y>500);last=y;
+  // horizontal
+  const r=hz.getBoundingClientRect(),total=hz.offsetHeight-innerHeight,p=Math.min(1,Math.max(0,-r.top/total));
+  const max=track.scrollWidth-innerWidth+innerWidth*.08;track.style.transform=`translateX(${-p*max}px)`;hzc.textContent='0'+Math.min(5,1+Math.floor(p*5));
+  // statement
+  const sr=st.getBoundingClientRect(),sp=Math.min(1,Math.max(0,(innerHeight*.85-sr.top)/(sr.height+innerHeight*.35)));const on=Math.floor(sp*words.length);words.forEach((w,i)=>w.classList.toggle('on',i<on));
+  // parallax
+  if(!reduce)par.forEach(el=>{const b=el.parentElement.getBoundingClientRect();el.style.transform=`translateY(${(b.top+b.height/2-innerHeight/2)*+el.dataset.speed}px)`});
+}
+addEventListener('scroll',()=>requestAnimationFrame(onScroll),{passive:true});onScroll();
+// cursor
+const c1=$('.cur'),c2=$('.cur2');let mx=0,my=0,cx=0,cy=0;
+addEventListener('mousemove',e=>{mx=e.clientX;my=e.clientY;c1.style.transform=`translate(${mx}px,${my}px) translate(-50%,-50%)`});
+(function loop(){cx+=(mx-cx)*.15;cy+=(my-cy)*.15;c2.style.transform=`translate(${cx}px,${cy}px) translate(-50%,-50%)`;requestAnimationFrame(loop)})();
+$$('.hov').forEach(el=>{el.addEventListener('mouseenter',()=>c2.classList.add('big'));el.addEventListener('mouseleave',()=>c2.classList.remove('big'))});
+// magnetic
+$$('.mag').forEach(b=>{b.addEventListener('mousemove',e=>{const r=b.getBoundingClientRect();b.style.transform=`translate(${(e.clientX-r.left-r.width/2)*.25}px,${(e.clientY-r.top-r.height/2)*.35}px)`});b.addEventListener('mouseleave',()=>b.style.transform='')});
+// tilt
+$$('.tilt').forEach(t=>{t.addEventListener('mousemove',e=>{const r=t.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;t.style.transform=`perspective(900px) rotateY(${x*8}deg) rotateX(${-y*8}deg)`});t.addEventListener('mouseleave',()=>t.style.transform='')});
+// filter tabs
+$$('.tabs button').forEach(b=>b.addEventListener('click',()=>{$$('.tabs button').forEach(x=>x.classList.remove('on'));b.classList.add('on');const f=b.dataset.f;$$('.prod').forEach(p=>p.classList.toggle('out',f!=='all'&&p.dataset.k!==f))}));
+// testimonials
+const qs=$$('#quote blockquote'),ds=$$('#dots i');let qi=0;const show=i=>{qi=i;qs.forEach((q,k)=>q.classList.toggle('on',k===i));ds.forEach((d,k)=>{d.classList.remove('on');void d.offsetWidth;d.classList.toggle('on',k===i)})};
+ds.forEach((d,i)=>d.addEventListener('click',()=>show(i)));setInterval(()=>show((qi+1)%qs.length),6000);
+// form
+const toast=$('#toast');const say=()=>{toast.classList.add('on');setTimeout(()=>toast.classList.remove('on'),2600)};
+$('#form').addEventListener('submit',e=>{e.preventDefault();say()});
+$$('a[href="#"]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();say()}));
+})();
+</script>
+</body>
+</html>

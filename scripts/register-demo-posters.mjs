@@ -55,6 +55,21 @@ for (const [i, f] of files.entries()) {
 for (const [slug, industry] of [["cafe", "cafe"], ["furniture", "furniture"], ["home-interiors", "furniture"], ["health-clinic", "healthcare"]])
   await sql`UPDATE demo_media SET industry = ${industry} WHERE kind = 'link' AND link LIKE ${"%/sample-websites/" + slug + "/%"}`;
 
+// Hand-written sample websites (public/sample-websites/<slug>/index.html): add the link once.
+let linksAdded = 0;
+for (const [slug, title, industry] of [
+  ["jewellery", "Swarnika Fine Jewellery · Jewellery", "jewellery"],
+  ["school", "Brightwings School · School", "education"],
+  ["fitness", "Forge Fitness Club · Gym & fitness", "gym"],
+]) {
+  const link = `https://yarnaveen.github.io/ViblyAiAgent/sample-websites/${slug}/`;
+  const [row] = await sql`SELECT id FROM demo_media WHERE kind = 'link' AND link = ${link}`;
+  if (row) continue;
+  await sql`INSERT INTO demo_media (id, title, industry, kind, path, mime, size, resource, link, created_at)
+    VALUES (${"dm_" + crypto.randomUUID().replace(/-/g, "").slice(0, 20)}, ${title}, ${industry}, 'link', '', 'text/uri-list', 0, 'website', ${link}, ${new Date().toISOString()})`;
+  linksAdded++;
+}
+
 // AI-generated videos saved as public/demo-videos/<type>-<n>.mp4 (e.g. cafe-1.mp4).
 const vdir = new URL("../public/demo-videos/", import.meta.url);
 const videos = fs.existsSync(vdir) ? fs.readdirSync(vdir).filter((f) => /\.mp4$/i.test(f)).sort() : [];
@@ -72,5 +87,5 @@ for (const f of videos) {
   videosAdded++;
 }
 
-console.log({ removedOldEntries: gone.length, added, byType: count, videosAdded });
+console.log({ removedOldEntries: gone.length, added, byType: count, videosAdded, linksAdded });
 await sql.end();

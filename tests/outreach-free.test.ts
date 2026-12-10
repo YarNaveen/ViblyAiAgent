@@ -6,9 +6,9 @@ import { env } from "../src/lib/config";
 import { testPhoneRoute, testRoute } from "../src/lib/channels";
 
 describe("sample website links", () => {
-  it("matches the closest of the 7 sites", () => {
+  it("matches the closest of the 10 sites", () => {
     expect(websiteFor("Restaurant").slug).toBe("restaurant");
-    expect(websiteFor("Jewellery shop").slug).toBe("fashion");
+    expect(websiteFor("Jewellery shop").slug).toBe("jewellery");
     expect(websiteFor("Dental clinic").slug).toBe("health-clinic");
     expect(websiteFor("something unknown").slug).toBe("portfolio");
   });

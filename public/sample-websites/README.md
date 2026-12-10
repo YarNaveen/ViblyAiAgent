@@ -1,7 +1,8 @@
 # Sample websites (made with Vibly)
 
-7 static websites, exported from the Vibly project with `node scripts/build-samples.mjs`.
-Re-run that command after changing the sites to refresh this folder.
+10 static websites. The first 7 are exported from the Vibly project with `node scripts/build-samples.mjs`
+(re-run it after changing those sites). `jewellery/`, `school/` and `fitness/` are hand-written,
+self-contained HTML pages: edit their `index.html` directly (`build-samples` does not touch them).
 
 | Page | URL path |
 |---|---|
@@ -13,6 +14,9 @@ Re-run that command after changing the sites to refresh this folder.
 | Saffron Table | `/sample-websites/restaurant/` |
 | Koki Coffee & Co. | `/sample-websites/cafe/` |
 | Vastra Studio | `/sample-websites/fashion/` |
+| Swarnika Fine Jewellery | `/sample-websites/jewellery/` |
+| Brightwings School | `/sample-websites/school/` |
+| Forge Fitness Club | `/sample-websites/fitness/` |
 
 **The folder must be served at `/sample-websites/`** (the pages load their scripts from that path):
 

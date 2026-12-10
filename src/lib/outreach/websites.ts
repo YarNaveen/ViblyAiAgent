@@ -5,18 +5,30 @@ import { bodyToWhatsApp } from "./email-template";
 export { stripPrices };
 
 /**
- * The 7 sample websites Vibly built (static copies in public/sample-websites, served at
+ * The 10 sample websites Vibly built (static copies in public/sample-websites, served at
  * /sample-websites/<slug>/). Each outreach message
  * links the one closest to the business's category, plus two others, so they see real work.
+ * The first 7 come from WORK; the last 3 are hand-written static pages.
  */
+type Site = { slug: string; name: string; label: string };
+const SITES: Site[] = [
+  ...WORK.map(({ slug, name, label }) => ({ slug, name, label })),
+  { slug: "jewellery", name: "Swarnika Fine Jewellery", label: "Jewellery store" },
+  { slug: "school", name: "Brightwings School", label: "School" },
+  { slug: "fitness", name: "Forge Fitness Club", label: "Gym & fitness club" },
+];
+
 const MATCH: [RegExp, string][] = [
+  [/jewel|gold|diamond|ornament|silver|pearl/i, "jewellery"],
+  [/gym|fitness|yoga|crossfit|zumba|martial|boxing|sports club|pilates/i, "fitness"],
+  [/school|college|academy|coaching|tuition|training cent|kindergarten|preschool|play ?school|montessori|institute|education|tutor/i, "school"],
   [/restaurant|food|biryani|dhaba|hotel|kitchen|meal|tiffin|sweet|bakery/i, "restaurant"],
   [/cafe|coffee|tea|juice|dessert|ice ?cream/i, "cafe"],
   [/clinic|doctor|hospital|dental|dentist|health|pharma|medical|physio|diagnostic|lab/i, "health-clinic"],
-  [/fashion|cloth|boutique|saree|tailor|garment|jewel|footwear|shoe|apparel|textile/i, "fashion"],
+  [/fashion|cloth|boutique|saree|tailor|garment|footwear|shoe|apparel|textile/i, "fashion"],
   [/furniture|wood|sofa|mattress|carpent/i, "furniture"],
   [/interior|home|decor|paint|tile|real ?estate|architect|construction|hardware|electric/i, "home-interiors"],
-  [/photo|studio|design|freelanc|consult|tutor|coach|salon|beauty|spa|gym|fitness/i, "portfolio"],
+  [/photo|studio|design|freelanc|consult|salon|beauty|spa/i, "portfolio"],
 ];
 
 /**
@@ -34,13 +46,13 @@ export const websiteUrl = (slug: string, base?: string) => `${siteBase(base)}/sa
 
 export function websiteFor(category: string) {
   const slug = MATCH.find(([re]) => re.test(category || ""))?.[1] || "portfolio";
-  return WORK.find((w) => w.slug === slug) || WORK[0];
+  return SITES.find((w) => w.slug === slug) || SITES[0];
 }
 
 /** Links to the best-matching sample site first, then two others. */
 export function websiteLinks(category: string, base: string, n = 3) {
   const first = websiteFor(category);
-  const rest = WORK.filter((w) => w.slug !== first.slug);
+  const rest = SITES.filter((w) => w.slug !== first.slug);
   return [first, ...rest].slice(0, n).map((w) => ({ name: w.name, label: w.label, url: websiteUrl(w.slug, base) }));
 }
 

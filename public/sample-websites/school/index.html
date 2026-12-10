@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brightwings School · Sample website by Vibly</title>
+<meta name="description" content="Brightwings School, Gachibowli, Hyderabad. Play school, pre-primary and primary. A sample website made by Vibly.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--cream:#fff8ec;--ink:#22223b;--muted:#5d5f7a;--coral:#ff6b5b;--sun:#ffc531;--sky:#4cc3ff;--leaf:#3ccf8e;--grape:#8b6cff;--pink:#ff8fc7;--r:28px;--display:"Fredoka",system-ui,sans-serif;--body:"Nunito",system-ui,sans-serif;--bounce:cubic-bezier(.34,1.56,.64,1);--ease:cubic-bezier(.2,.75,.15,1)}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--cream);color:var(--ink);font-family:var(--body);font-size:17px;line-height:1.6;overflow-x:hidden}
+img{display:block;max-width:100%}
+a{color:inherit;text-decoration:none}
+.wrap{width:min(1220px,92vw);margin:0 auto}
+h1,h2,h3{font-family:var(--display);font-weight:600;line-height:1.05;letter-spacing:-.01em}
+.pill{display:inline-flex;align-items:center;gap:8px;background:#fff;border:2px solid var(--ink);border-radius:999px;padding:6px 16px;font:600 14px var(--display);box-shadow:3px 3px 0 var(--ink)}
+.btn{display:inline-flex;align-items:center;gap:10px;font:600 17px var(--display);padding:15px 28px;border-radius:999px;border:2.5px solid var(--ink);background:var(--sun);box-shadow:5px 5px 0 var(--ink);transition:transform .25s var(--bounce),box-shadow .25s var(--bounce);cursor:pointer}
+.btn:hover{transform:translate(-3px,-3px) rotate(-2deg);box-shadow:8px 8px 0 var(--ink)}
+.btn:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--ink)}
+.btn.w{background:#fff}
+
+/* loader */
+#pre{position:fixed;inset:0;background:var(--sun);z-index:100;display:grid;place-items:center;transition:transform .9s var(--ease) .1s}
+#pre.done{transform:translateY(-100%)}
+#pre .b{display:flex;gap:10px}
+#pre .b i{width:22px;height:22px;border-radius:50%;animation:hop .6s ease-in-out infinite alternate}
+#pre .b i:nth-child(1){background:var(--coral)}#pre .b i:nth-child(2){background:var(--sky);animation-delay:.15s}#pre .b i:nth-child(3){background:var(--leaf);animation-delay:.3s}#pre .b i:nth-child(4){background:var(--grape);animation-delay:.45s}
+@keyframes hop{to{transform:translateY(-26px)}}
+
+/* nav */
+nav{position:fixed;top:14px;left:0;right:0;z-index:50;transition:transform .5s var(--ease)}
+nav.hide{transform:translateY(-130%)}
+nav .wrap{display:flex;align-items:center;justify-content:space-between;background:rgba(255,255,255,.9);backdrop-filter:blur(10px);border:2.5px solid var(--ink);border-radius:999px;padding:8px 8px 8px 18px;box-shadow:4px 4px 0 var(--ink)}
+.logo{display:flex;align-items:center;gap:10px;font:700 22px var(--display)}
+.logo svg{width:42px;height:42px;transition:transform .6s var(--bounce)}
+.logo:hover svg{transform:rotate(-15deg) scale(1.1)}
+nav ul{display:flex;gap:6px;list-style:none;font:600 15px var(--display)}
+nav ul a{padding:8px 14px;border-radius:999px;transition:background .3s}
+nav ul a:hover{background:var(--cream)}
+nav .btn{padding:10px 20px;font-size:15px;box-shadow:3px 3px 0 var(--ink)}
+@media(max-width:900px){nav ul{display:none}}
+
+/* hero */
+.hero{padding:150px 0 90px;position:relative;display:grid;grid-template-columns:1.05fr .95fr;gap:50px;align-items:center}
+.hero h1{font-size:clamp(50px,7vw,104px);margin:22px 0}
+.hero h1 .wd{display:inline-block;opacity:0;transform:translateY(60px) rotate(8deg) scale(.6);transition:transform .9s var(--bounce),opacity .5s}
+.ready .hero h1 .wd{opacity:1;transform:none}
+.hl{position:relative;display:inline-block;z-index:0}
+.hl:after{content:"";position:absolute;left:-4%;right:-4%;bottom:6%;height:34%;background:var(--sun);z-index:-1;border-radius:10px;transform:scaleX(0) rotate(-2deg);transform-origin:left;transition:transform .9s var(--ease) 1.1s}
+.ready .hl:after{transform:scaleX(1) rotate(-2deg)}
+.squig{display:block;width:220px;margin-top:-6px}
+.squig path{stroke-dasharray:400;stroke-dashoffset:400;transition:stroke-dashoffset 1.6s var(--ease) 1.4s}
+.ready .squig path{stroke-dashoffset:0}
+.hero p{font-size:19px;color:var(--muted);max-width:500px}
+.hero .ctas{display:flex;gap:16px;margin-top:34px;flex-wrap:wrap}
+.blob{position:relative;aspect-ratio:1;max-width:560px;justify-self:center;width:100%}
+.blob .ph{position:absolute;inset:6%;border-radius:62% 38% 55% 45%/50% 55% 45% 50%;overflow:hidden;border:4px solid var(--ink);animation:morph 10s ease-in-out infinite;box-shadow:12px 12px 0 var(--coral);transform:scale(0);transition:transform 1.2s var(--bounce) .4s}
+.ready .blob .ph{transform:none}
+.blob img{width:100%;height:100%;object-fit:cover}
+@keyframes morph{50%{border-radius:42% 58% 40% 60%/58% 42% 58% 42%}}
+.stk{position:absolute;background:#fff;border:2.5px solid var(--ink);border-radius:18px;padding:10px 16px;font:600 15px var(--display);box-shadow:4px 4px 0 var(--ink);display:flex;align-items:center;gap:8px;animation:bob 4s ease-in-out infinite}
+.stk .e{font-size:24px}
+@keyframes bob{50%{transform:translateY(-14px) rotate(3deg)}}
+.shape{position:absolute;pointer-events:none;transition:transform .3s linear}
+.shape.s1{width:70px;height:70px;background:var(--sky);border-radius:50%;top:118px;left:47%;border:3px solid var(--ink)}
+.shape.s2{width:0;height:0;border-left:34px solid transparent;border-right:34px solid transparent;border-bottom:58px solid var(--leaf);top:72%;left:44%}
+.shape.s3{width:56px;height:56px;background:var(--pink);top:150px;right:3%;border-radius:12px;border:3px solid var(--ink);animation:rot 9s linear infinite}
+.shape.s4{font-size:46px;bottom:4%;left:32%;animation:rot 14s linear infinite;color:var(--grape)}
+@keyframes rot{to{rotate:360deg}}
+@media(max-width:900px){.hero{grid-template-columns:1fr;padding-top:130px}.shape{display:none}}
+
+/* ticker */
+.tick{background:var(--ink);color:#fff;padding:18px 0;overflow:hidden;white-space:nowrap;transform:rotate(-2deg);margin:30px -20px;border-block:3px solid var(--ink)}
+.tick div{display:inline-flex;gap:40px;animation:mq 26s linear infinite;font:600 28px var(--display)}
+.tick span:nth-child(4n+1){color:var(--sun)}.tick span:nth-child(4n+2){color:var(--sky)}.tick span:nth-child(4n+3){color:var(--pink)}.tick span:nth-child(4n){color:var(--leaf)}
+@keyframes mq{to{transform:translateX(-50%)}}
+
+/* sections */
+section{padding:110px 0;position:relative}
+.head{text-align:center;max-width:720px;margin:0 auto 60px}
+.head h2{font-size:clamp(40px,5.2vw,72px);margin:18px 0 14px}
+.head p{color:var(--muted)}
+
+/* programs */
+.progs{display:grid;grid-template-columns:repeat(4,1fr);gap:24px}
+.prog{border:3px solid var(--ink);border-radius:var(--r);padding:16px 16px 26px;background:#fff;box-shadow:6px 6px 0 var(--ink);transition:transform .4s var(--bounce),box-shadow .4s;transform-style:preserve-3d}
+.prog:hover{box-shadow:12px 12px 0 var(--ink)}
+.prog .ph{aspect-ratio:1;border-radius:20px;overflow:hidden;border:2.5px solid var(--ink)}
+.prog .ph img{width:100%;height:100%;object-fit:cover;transition:transform .8s var(--ease)}
+.prog:hover .ph img{transform:scale(1.1) rotate(2deg)}
+.prog .age{display:inline-block;margin:18px 0 8px;padding:4px 12px;border-radius:999px;font:600 13px var(--display);border:2px solid var(--ink)}
+.prog h3{font-size:28px}
+.prog p{color:var(--muted);font-size:15px;margin-top:6px}
+@media(max-width:1000px){.progs{grid-template-columns:1fr 1fr}}
+
+/* why */
+.why{display:grid;grid-template-columns:1fr 1fr;gap:60px;align-items:center}
+.why h2{font-size:clamp(40px,5vw,68px);margin:18px 0}
+.feat{display:grid;grid-template-columns:repeat(2,1fr);gap:18px;margin-top:30px}
+.f{border:2.5px solid var(--ink);border-radius:22px;padding:20px;background:#fff;transition:transform .4s var(--bounce)}
+.f:hover{transform:rotate(-2deg) scale(1.04)}
+.f .ic{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;font-size:26px;border:2px solid var(--ink);margin-bottom:12px}
+.f h3{font-size:21px}
+.f p{font-size:14.5px;color:var(--muted)}
+.collage{position:relative;height:620px}
+.collage .c{position:absolute;border:4px solid var(--ink);border-radius:26px;overflow:hidden;box-shadow:8px 8px 0 var(--ink)}
+.collage .c img{width:100%;height:100%;object-fit:cover}
+.collage .c1{width:62%;height:62%;left:0;top:0;rotate:-4deg}
+.collage .c2{width:54%;height:52%;right:0;top:22%;rotate:5deg}
+.collage .c3{width:46%;height:40%;left:14%;bottom:0;rotate:2deg}
+@media(max-width:900px){.why{grid-template-columns:1fr}.collage{height:460px}}
+
+/* numbers */
+.nums{display:grid;grid-template-columns:repeat(4,1fr);gap:22px}
+.num{border-radius:var(--r);padding:30px;border:3px solid var(--ink);text-align:center;box-shadow:6px 6px 0 var(--ink)}
+.num b{font:700 clamp(48px,5vw,72px) var(--display);display:block;line-height:1}
+.num small{font-weight:700}
+@media(max-width:900px){.nums{grid-template-columns:1fr 1fr}}
+
+/* day timeline */
+.day{max-width:900px;margin:0 auto;position:relative;padding-left:80px}
+.day .rail{position:absolute;left:30px;top:0;bottom:0;width:6px;background:#efe3cc;border-radius:6px}
+.day .rail i{position:absolute;left:0;top:0;width:100%;background:linear-gradient(var(--coral),var(--sun),var(--leaf),var(--sky),var(--grape));border-radius:6px;height:0}
+.day .bus{position:absolute;left:12px;top:0;font-size:34px;transform:translateY(-50%);transition:top .1s linear}
+.slot{position:relative;background:#fff;border:3px solid var(--ink);border-radius:24px;padding:22px 26px;margin-bottom:26px;box-shadow:5px 5px 0 var(--ink);display:flex;gap:20px;align-items:center}
+.slot:before{content:"";position:absolute;left:-60px;top:50%;width:22px;height:22px;border-radius:50%;background:#fff;border:3px solid var(--ink);transform:translateY(-50%)}
+.slot .t{font:700 20px var(--display);min-width:96px}
+.slot h3{font-size:24px}
+.slot p{color:var(--muted);font-size:15px}
+.slot .e{font-size:38px;margin-left:auto}
+
+/* gallery */
+.gal{columns:4 240px;column-gap:18px}
+.gal figure{break-inside:avoid;margin-bottom:18px;border:3px solid var(--ink);border-radius:22px;overflow:hidden;position:relative}
+.gal img{width:100%;transition:transform .8s var(--ease)}
+.gal figure:hover img{transform:scale(1.08)}
+.gal figcaption{position:absolute;left:12px;bottom:12px;background:#fff;border:2px solid var(--ink);border-radius:999px;padding:4px 12px;font:600 13px var(--display);transform:translateY(160%);transition:transform .5s var(--bounce)}
+.gal figure:hover figcaption{transform:none}
+
+/* teachers */
+.teach{display:grid;grid-template-columns:repeat(3,1fr);gap:28px}
+.tc{text-align:center}
+.tc .ph{width:220px;height:220px;margin:0 auto;border-radius:50%;overflow:hidden;border:4px solid var(--ink);position:relative;transition:transform .5s var(--bounce)}
+.tc:hover .ph{transform:rotate(-6deg) scale(1.05)}
+.tc .ph img{width:100%;height:100%;object-fit:cover}
+.tc h3{font-size:26px;margin-top:18px}
+.tc p{color:var(--muted);font-size:15px}
+@media(max-width:900px){.teach{grid-template-columns:1fr}}
+
+/* testimonials */
+.cards{display:flex;gap:24px;overflow-x:auto;scroll-snap-type:x mandatory;padding:10px 4vw 30px;scrollbar-width:none;cursor:grab}
+.cards::-webkit-scrollbar{display:none}
+.tq{flex:0 0 min(420px,82vw);scroll-snap-align:center;border:3px solid var(--ink);border-radius:var(--r);padding:30px;box-shadow:6px 6px 0 var(--ink);font-size:18px}
+.tq .st{color:var(--ink);font-size:20px;letter-spacing:4px}
+.tq b{display:block;margin-top:18px;font-family:var(--display);font-size:18px}
+.tq small{color:var(--muted)}
+
+/* faq */
+.faq{max-width:860px;margin:0 auto}
+.q{border:3px solid var(--ink);border-radius:22px;margin-bottom:16px;background:#fff;overflow:hidden;transition:box-shadow .3s}
+.q.open{box-shadow:5px 5px 0 var(--ink)}
+.q button{all:unset;cursor:pointer;display:flex;justify-content:space-between;align-items:center;width:100%;box-sizing:border-box;padding:22px 26px;font:600 20px var(--display)}
+.q button i{width:36px;height:36px;border-radius:50%;background:var(--sun);border:2px solid var(--ink);display:grid;place-items:center;font-style:normal;transition:transform .4s var(--bounce)}
+.q.open button i{transform:rotate(135deg);background:var(--pink)}
+.q .a{display:grid;grid-template-rows:0fr;transition:grid-template-rows .5s var(--ease)}
+.q.open .a{grid-template-rows:1fr}
+.q .a div{overflow:hidden;padding:0 26px;color:var(--muted)}
+.q.open .a div{padding-bottom:22px}
+
+/* admissions */
+.adm{background:var(--grape);color:#fff;border:4px solid var(--ink);border-radius:40px;padding:80px 6vw;display:grid;grid-template-columns:1.1fr .9fr;gap:50px;align-items:center;box-shadow:10px 10px 0 var(--ink);position:relative;overflow:hidden}
+.adm h2{font-size:clamp(42px,5.4vw,76px)}
+.adm p{opacity:.9;margin-top:16px}
+.adm form{background:#fff;color:var(--ink);border:3px solid var(--ink);border-radius:28px;padding:28px;display:grid;gap:14px;rotate:2deg}
+.adm input,.adm select{width:100%;padding:14px 16px;border:2.5px solid var(--ink);border-radius:16px;font:600 16px var(--body);background:var(--cream);outline:none;transition:box-shadow .3s}
+.adm input:focus,.adm select:focus{box-shadow:4px 4px 0 var(--sky)}
+.adm .btn{justify-content:center;background:var(--coral);color:#fff}
+.conf{position:fixed;top:-20px;z-index:120;width:12px;height:16px;pointer-events:none;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+@media(max-width:900px){.adm{grid-template-columns:1fr}}
+
+/* footer */
+footer{background:var(--ink);color:#fff;margin-top:110px;position:relative;padding:90px 0 120px}
+footer .wave{position:absolute;top:-58px;left:0;width:100%;height:60px}
+footer .grid{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:40px}
+footer h4{font:600 18px var(--display);color:var(--sun);margin-bottom:12px}
+footer p,footer li{color:#c9c9dc;list-style:none;font-size:15px}
+footer .big{font:700 clamp(60px,12vw,190px) var(--display);text-align:center;margin-top:60px;line-height:.9;display:flex;justify-content:center}
+footer .big span{display:inline-block;transition:transform .4s var(--bounce),color .3s}
+footer .big span:hover{transform:translateY(-24px) rotate(-10deg);color:var(--sun)}
+@media(max-width:900px){footer .grid{grid-template-columns:1fr 1fr}}
+
+/* reveal */
+[data-r]{opacity:0;transform:translateY(60px) scale(.94);transition:opacity .8s,transform 1s var(--bounce)}
+[data-r="pop"]{transform:scale(.5) rotate(-6deg)}
+[data-r="left"]{transform:translateX(-80px) rotate(-4deg)}
+[data-r="right"]{transform:translateX(80px) rotate(4deg)}
+[data-r].in{opacity:1;transform:none}
+
+.vb{position:fixed;left:16px;bottom:16px;z-index:70;display:flex;align-items:center;gap:6px;background:#121212;color:#fff;border-radius:999px;padding:6px 6px 6px 14px;font:500 13px system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.vb a.b{background:#fff;color:#111;border-radius:999px;padding:7px 14px;font-weight:600}
+.vb span{color:#aaa;padding:0 8px}
+.toast{position:fixed;left:50%;bottom:84px;transform:translate(-50%,30px);opacity:0;background:var(--ink);color:#fff;padding:12px 20px;border-radius:999px;font:600 15px var(--display);z-index:80;transition:all .5s var(--bounce)}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}[data-r],.hero h1 .wd,.blob .ph{opacity:1!important;transform:none!important}}
+</style>
+</head>
+<body>
+<div id="pre"><div class="b"><i></i><i></i><i></i><i></i></div></div>
+
+<nav id="nav"><div class="wrap">
+  <a href="#" class="logo" aria-label="Brightwings home"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="20" fill="#ffc531" stroke="#22223b" stroke-width="2.5"/><path d="M22 30c-6-1-11-6-12-13 5 0 9 3 12 7 3-4 7-7 12-7-1 7-6 12-12 13Z" fill="#ff6b5b" stroke="#22223b" stroke-width="2.2" stroke-linejoin="round"/><circle cx="22" cy="14" r="3" fill="#22223b"/></svg>Brightwings</a>
+  <ul><li><a href="#programs">Programs</a></li><li><a href="#why">Why us</a></li><li><a href="#day">A day here</a></li><li><a href="#gallery">Gallery</a></li><li><a href="#faq">FAQ</a></li></ul>
+  <a href="#admissions" class="btn">Admissions open</a>
+</div></nav>
+
+<header class="wrap hero">
+  <span class="shape s1" data-p="0.4"></span><span class="shape s2" data-p="-0.3"></span><span class="shape s3" data-p="0.25"></span><span class="shape s4" data-p="-0.2">✺</span>
+  <div>
+    <span class="pill" data-r="pop">🌈 Play school · Pre-primary · Grades 1–5</span>
+    <h1 id="h1">Where little <span class="hl">minds</span> learn to fly</h1>
+    <svg class="squig" viewBox="0 0 220 20" fill="none"><path d="M2 12c20-12 30 10 50 0s30-12 50 0 30 10 50 0 30-10 60-2" stroke="#ff6b5b" stroke-width="5" stroke-linecap="round"/></svg>
+    <p data-r style="margin-top:18px">At Brightwings in Gachibowli, children explore, build, sing and ask a hundred questions a day, in classrooms full of sunshine and caring teachers who know every child by name.</p>
+    <div class="ctas" data-r><a href="#admissions" class="btn">Book a school visit →</a><a href="#day" class="btn w">See a day here</a></div>
+  </div>
+  <div class="blob">
+    <div class="ph"><img src="https://images.pexels.com/photos/9633840/pexels-photo-9633840.jpeg?auto=compress&cs=tinysrgb&w=1100" alt="Happy children at school"></div>
+    <div class="stk" style="top:4%;left:-4%"><span class="e">🎨</span>Art every day</div>
+    <div class="stk" style="bottom:12%;left:-8%;animation-delay:1s;background:var(--sky)"><span class="e">🧪</span>Little scientists</div>
+    <div class="stk" style="top:30%;right:-6%;animation-delay:2s;background:var(--leaf)"><span class="e">⭐</span>1:10 teachers</div>
+  </div>
+</header>
+
+<div class="tick" aria-hidden="true"><div><span>Play ✦</span><span>Explore ✦</span><span>Create ✦</span><span>Grow ✦</span><span>Sing ✦</span><span>Build ✦</span><span>Read ✦</span><span>Discover ✦</span><span>Play ✦</span><span>Explore ✦</span><span>Create ✦</span><span>Grow ✦</span><span>Sing ✦</span><span>Build ✦</span><span>Read ✦</span><span>Discover ✦</span></div></div>
+
+<section id="programs"><div class="wrap">
+  <div class="head"><span class="pill" data-r="pop">📚 Our programs</span><h2 data-r>A class for every <span style="color:var(--coral)">little step</span></h2><p data-r>Small classes, play-based learning, and a gentle path from first day to fifth grade.</p></div>
+  <div class="progs">
+    <div class="prog tilt" data-r><div class="ph"><img src="https://images.pexels.com/photos/8088099/pexels-photo-8088099.jpeg?auto=compress&cs=tinysrgb&w=700" alt="Toddlers playing"></div><span class="age" style="background:var(--pink)">Age 2–3</span><h3>Playgroup</h3><p>Songs, sand, colours and first friendships.</p></div>
+    <div class="prog tilt" data-r style="transition-delay:.1s"><div class="ph"><img src="https://images.pexels.com/photos/8618015/pexels-photo-8618015.jpeg?auto=compress&cs=tinysrgb&w=700" alt="Nursery children drawing"></div><span class="age" style="background:var(--sun)">Age 3–4</span><h3>Nursery</h3><p>Stories, shapes and learning through play.</p></div>
+    <div class="prog tilt" data-r style="transition-delay:.2s"><div class="ph"><img src="https://images.pexels.com/photos/8422262/pexels-photo-8422262.jpeg?auto=compress&cs=tinysrgb&w=700" alt="Kindergarten class"></div><span class="age" style="background:var(--sky)">Age 4–6</span><h3>LKG &amp; UKG</h3><p>Phonics, numbers and big-school confidence.</p></div>
+    <div class="prog tilt" data-r style="transition-delay:.3s"><div class="ph"><img src="https://images.pexels.com/photos/12199101/pexels-photo-12199101.jpeg?auto=compress&cs=tinysrgb&w=700" alt="Primary classroom"></div><span class="age" style="background:var(--leaf)">Grades 1–5</span><h3>Primary</h3><p>CBSE curriculum with projects, labs and sport.</p></div>
+  </div>
+</div></section>
+
+<section id="why"><div class="wrap why">
+  <div class="collage">
+    <div class="c c1" data-r="left"><img src="https://images.pexels.com/photos/30124240/pexels-photo-30124240.jpeg?auto=compress&cs=tinysrgb&w=900" alt="Boys smiling at school"></div>
+    <div class="c c2" data-r="right" style="transition-delay:.15s"><img src="https://images.pexels.com/photos/8088232/pexels-photo-8088232.jpeg?auto=compress&cs=tinysrgb&w=800" alt="Children painting"></div>
+    <div class="c c3" data-r="pop" style="transition-delay:.3s"><img src="https://images.pexels.com/photos/31864418/pexels-photo-31864418.jpeg?auto=compress&cs=tinysrgb&w=700" alt="Boy reading"></div>
+  </div>
+  <div>
+    <span class="pill" data-r="pop">💛 Why parents choose us</span>
+    <h2 data-r>Safe, happy and <span style="color:var(--leaf)">curious</span> every day</h2>
+    <p data-r style="color:var(--muted)">We believe children learn best when they feel safe, seen and free to explore. Here's how we make that happen.</p>
+    <div class="feat">
+      <div class="f" data-r><div class="ic" style="background:var(--sun)">🛡️</div><h3>CCTV &amp; safe campus</h3><p>Secure gates, trained staff and live updates for parents.</p></div>
+      <div class="f" data-r style="transition-delay:.1s"><div class="ic" style="background:var(--sky)">🚌</div><h3>GPS school bus</h3><p>Door-to-door pickup with a lady attendant.</p></div>
+      <div class="f" data-r style="transition-delay:.2s"><div class="ic" style="background:var(--pink)">🍎</div><h3>Healthy meals</h3><p>Fresh, nutritious lunch and snacks every day.</p></div>
+      <div class="f" data-r style="transition-delay:.3s"><div class="ic" style="background:var(--leaf)">🎭</div><h3>Beyond books</h3><p>Dance, music, yoga, robotics and skating.</p></div>
+    </div>
+  </div>
+</div></section>
+
+<section><div class="wrap nums">
+  <div class="num" data-r="pop" style="background:var(--coral);color:#fff"><b><span data-count="12">0</span>+</b><small>years of happy learning</small></div>
+  <div class="num" data-r="pop" style="background:var(--sun);transition-delay:.1s"><b><span data-count="850">0</span>+</b><small>bright little learners</small></div>
+  <div class="num" data-r="pop" style="background:var(--sky);transition-delay:.2s"><b>1:<span data-count="10">0</span></b><small>teacher to child ratio</small></div>
+  <div class="num" data-r="pop" style="background:var(--leaf);transition-delay:.3s"><b><span data-count="40">0</span>+</b><small>activities &amp; clubs</small></div>
+</div></section>
+
+<section id="day"><div class="wrap">
+  <div class="head"><span class="pill" data-r="pop">⏰ A day at Brightwings</span><h2 data-r>From hello to <span style="color:var(--grape)">see you tomorrow</span></h2></div>
+  <div class="day" id="dayw"><div class="rail"><i id="rail"></i></div><span class="bus" id="bus">🚌</span>
+    <div class="slot" data-r="right"><span class="t">8:30</span><div><h3>Warm welcome</h3><p>Hugs at the gate, morning circle and a happy song.</p></div><span class="e">👋</span></div>
+    <div class="slot" data-r="right"><span class="t">9:15</span><div><h3>Learning time</h3><p>Phonics, numbers and hands-on activities in small groups.</p></div><span class="e">🔤</span></div>
+    <div class="slot" data-r="right"><span class="t">10:30</span><div><h3>Snack &amp; play</h3><p>Healthy snacks, then outdoor play in the garden.</p></div><span class="e">🍎</span></div>
+    <div class="slot" data-r="right"><span class="t">11:30</span><div><h3>Discovery lab</h3><p>Science experiments, building blocks and nature walks.</p></div><span class="e">🔬</span></div>
+    <div class="slot" data-r="right"><span class="t">12:30</span><div><h3>Lunch &amp; rest</h3><p>A fresh lunch together, then quiet story time.</p></div><span class="e">🍱</span></div>
+    <div class="slot" data-r="right"><span class="t">1:30</span><div><h3>Art, music &amp; dance</h3><p>Painting, rhythm and moving to the music.</p></div><span class="e">🎵</span></div>
+  </div>
+</div></section>
+
+<section id="gallery"><div class="wrap">
+  <div class="head"><span class="pill" data-r="pop">📸 Life at school</span><h2 data-r>Little moments, <span style="color:var(--coral)">big smiles</span></h2></div>
+  <div class="gal">
+    <figure data-r="pop"><img src="https://images.pexels.com/photos/3992949/pexels-photo-3992949.jpeg?auto=compress&cs=tinysrgb&w=600" alt="Kids playing"><figcaption>Play time</figcaption></figure>
+    <figure data-r="pop"><img src="https://images.pexels.com/photos/8535188/pexels-photo-8535188.jpeg?auto=compress&cs=tinysrgb&w=600" alt="Kids learning"><figcaption>Little readers</figcaption></figure>
+    <figure data-r="pop"><img src="https://images.pexels.com/photos/18506736/pexels-photo-18506736.jpeg?auto=compress&cs=tinysrgb&w=600" alt="Classroom"><figcaption>Our classrooms</figcaption></figure>
+    <figure data-r="pop"><img src="https://images.pexels.com/photos/8501533/pexels-photo-8501533.jpeg?auto=compress&cs=tinysrgb&w=600" alt="Art class"><figcaption>Art class</figcaption></figure>
+    <figure data-r="pop"><img src="https://images.pexels.com/photos/8088101/pexels-photo-8088101.jpeg?auto=compress&cs=tinysrgb&w=600" alt="Kids with blocks"><figcaption>Building blocks</figcaption></figure>
+    <figure data-r="pop"><img src="https://images.pexels.com/photos/3662630/pexels-photo-3662630.jpeg?auto=compress&cs=tinysrgb&w=600" alt="Children outdoors"><figcaption>Outdoor fun</figcaption></figure>
+    <figure data-r="pop"><img src="https://images.pexels.com/photos/35558791/pexels-photo-35558791.jpeg?auto=compress&cs=tinysrgb&w=600" alt="Students"><figcaption>Best friends</figcaption></figure>
+    <figure data-r="pop"><img src="https://images.pexels.com/photos/8617938/pexels-photo-8617938.jpeg?auto=compress&cs=tinysrgb&w=600" alt="Kids smiling"><figcaption>Story time</figcaption></figure>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <div class="head"><span class="pill" data-r="pop">👩‍🏫 Our teachers</span><h2 data-r>Kind hearts, <span style="color:var(--sky)">big ideas</span></h2></div>
+  <div class="teach">
+    <div class="tc" data-r><div class="ph" style="background:var(--sun)"><img src="https://images.pexels.com/photos/5275834/pexels-photo-5275834.jpeg?auto=compress&cs=tinysrgb&w=500" alt="Teacher"></div><h3>Ms. Kavya</h3><p>Early years lead · 11 years</p></div>
+    <div class="tc" data-r style="transition-delay:.1s"><div class="ph"><img src="https://images.pexels.com/photos/8088232/pexels-photo-8088232.jpeg?auto=compress&cs=tinysrgb&w=500" alt="Teacher with children"></div><h3>Ms. Farah</h3><p>Art &amp; music · 8 years</p></div>
+    <div class="tc" data-r style="transition-delay:.2s"><div class="ph"><img src="https://images.pexels.com/photos/15119089/pexels-photo-15119089.jpeg?auto=compress&cs=tinysrgb&w=500" alt="Teacher"></div><h3>Mr. Arjun</h3><p>Science &amp; sports · 9 years</p></div>
+  </div>
+</div></section>
+
+<section style="padding-top:40px"><div class="wrap head"><span class="pill" data-r="pop">💬 Happy parents</span><h2 data-r>What parents say</h2><p data-r>Drag or swipe to read more →</p></div>
+  <div class="cards" id="cards">
+    <div class="tq" style="background:#fff3b0"><div class="st">★★★★★</div><p>My daughter cried on day one and now she cries when it's Sunday! The teachers are so patient and loving.</p><b>Priya R.</b><small>Parent of Anika, Nursery</small></div>
+    <div class="tq" style="background:#d6f3ff"><div class="st">★★★★★</div><p>The daily photo updates and safe bus service give us complete peace of mind as working parents.</p><b>Sandeep K.</b><small>Parent of Rohan, UKG</small></div>
+    <div class="tq" style="background:#dcf8e8"><div class="st">★★★★★</div><p>He comes home explaining volcanoes and planets. The discovery lab is his favourite place in the world.</p><b>Meera S.</b><small>Parent of Vihaan, Grade 2</small></div>
+    <div class="tq" style="background:#ffe1ef"><div class="st">★★★★★</div><p>Small classes really make a difference. Teachers know exactly how each child is doing.</p><b>Imran A.</b><small>Parent of Zara, Grade 1</small></div>
+  </div>
+</section>
+
+<section id="faq"><div class="wrap">
+  <div class="head"><span class="pill" data-r="pop">❓ Questions</span><h2 data-r>Parents often ask</h2></div>
+  <div class="faq">
+    <div class="q open" data-r><button>What age can my child join? <i>+</i></button><div class="a"><div>Playgroup starts at 2 years. We also admit children into Nursery, LKG, UKG and Grades 1 to 5 throughout the year, subject to seats.</div></div></div>
+    <div class="q" data-r><button>Which curriculum do you follow? <i>+</i></button><div class="a"><div>Play-based early years, then the CBSE curriculum in primary, with projects, labs, sport and the arts built into every week.</div></div></div>
+    <div class="q" data-r><button>Do you provide transport and meals? <i>+</i></button><div class="a"><div>Yes. GPS-tracked buses with a lady attendant cover Gachibowli, Kondapur, Madhapur and nearby areas, and fresh meals are served daily.</div></div></div>
+    <div class="q" data-r><button>Can we visit the school before admission? <i>+</i></button><div class="a"><div>Of course! Book a visit below and our team will show you around and answer every question.</div></div></div>
+  </div>
+</div></section>
+
+<section id="admissions" style="padding-top:40px"><div class="wrap">
+  <div class="adm" data-r>
+    <div><span class="pill" style="color:var(--ink)">🎒 Admissions 2027–28</span><h2 style="margin-top:20px">Come say hello! Book a school visit.</h2><p>Walk through our classrooms, meet the teachers, and let your child play while we chat. We'll call you to fix a time.</p></div>
+    <form id="form">
+      <input placeholder="Parent's name" required>
+      <input placeholder="Phone number" inputmode="tel" required>
+      <select aria-label="Program"><option>Playgroup</option><option>Nursery</option><option>LKG / UKG</option><option>Grades 1–5</option></select>
+      <button class="btn" type="submit">Book my visit 🎉</button>
+    </form>
+  </div>
+</div></section>
+
+<footer>
+  <svg class="wave" viewBox="0 0 1440 60" preserveAspectRatio="none"><path d="M0 60V30C120 0 240 0 360 30s240 30 360 0 240-30 360 0 240 30 360 0v30Z" fill="#22223b"/></svg>
+  <div class="wrap grid">
+    <div><a class="logo" style="color:#fff" href="#">Brightwings</a><p style="margin-top:12px">A play school and primary school in Gachibowli, Hyderabad, where little minds learn to fly.</p></div>
+    <div><h4>Visit</h4><p>Plot 21, Gachibowli<br>Hyderabad, Telangana</p></div>
+    <div><h4>Timings</h4><p>Mon – Fri · 8:30 am – 3:00 pm<br>Office open till 5 pm</p></div>
+    <div><h4>Talk to us</h4><p><a href="#">+91 90000 67890</a><br><a href="#">hello@brightwings.school</a></p></div>
+  </div>
+  <div class="big" id="big"></div>
+</footer>
+
+<div class="vb"><a href="../">← All samples</a><span>Sample school site</span><a class="b" target="_blank" href="https://yarnaveen.github.io/Vibly/contact/">Make mine</a></div>
+<div class="toast" id="toast">This is a sample website made by Vibly 🎉</div>
+
+<script>
+(function(){
+const $=(s,c=document)=>c.querySelector(s),$$=(s,c=document)=>[...c.querySelectorAll(s)];
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const h1=$('#h1');
+// wrap words in hero title (keep highlight span)
+[...h1.childNodes].forEach(n=>{if(n.nodeType===3){const f=document.createDocumentFragment();n.textContent.split(/(\s+)/).forEach(t=>{if(!t)return;if(/^\s+$/.test(t))f.append(t);else{const s=document.createElement('span');s.className='wd';s.textContent=t;f.append(s)}});n.replaceWith(f)}else n.classList.add('wd')});
+$$('.wd',h1).forEach((w,i)=>w.style.transitionDelay=(.35+i*.09)+'s');
+const go=()=>{$('#pre').classList.add('done');document.body.classList.add('ready')};
+addEventListener('load',()=>setTimeout(go,reduce?0:900));setTimeout(go,3000);
+// reveal
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.15});
+$$('[data-r]').forEach(el=>io.observe(el));
+// counters
+const co=new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)return;co.unobserve(e.target);const el=e.target,to=+el.dataset.count,t0=performance.now();const tick=t=>{const p=Math.min(1,(t-t0)/1600);el.textContent=Math.round(to*(1-Math.pow(1-p,3)));p<1&&requestAnimationFrame(tick)};requestAnimationFrame(tick)}),{threshold:.6});
+$$('[data-count]').forEach(el=>co.observe(el));
+// footer letters
+$('#big').innerHTML='Brightwings'.split('').map(c=>`<span>${c}</span>`).join('');
+// scroll
+const nav=$('#nav'),shapes=$$('.shape'),dw=$('#dayw'),rail=$('#rail'),bus=$('#bus');let last=0;
+function onScroll(){const y=scrollY;nav.classList.toggle('hide',y>last&&y>400);last=y;
+  if(!reduce)shapes.forEach(s=>s.style.transform=`translateY(${y*+s.dataset.p}px)`);
+  const r=dw.getBoundingClientRect(),p=Math.min(1,Math.max(0,(innerHeight*.6-r.top)/r.height));rail.style.height=p*100+'%';bus.style.top=p*100+'%';}
+addEventListener('scroll',()=>requestAnimationFrame(onScroll),{passive:true});onScroll();
+// tilt cards
+$$('.tilt').forEach(t=>{t.addEventListener('mousemove',e=>{const r=t.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;t.style.transform=`perspective(800px) rotateY(${x*14}deg) rotateX(${-y*14}deg) translateY(-6px)`});t.addEventListener('mouseleave',()=>t.style.transform='')});
+// faq
+$$('.q button').forEach(b=>b.addEventListener('click',()=>{const q=b.parentElement,open=q.classList.contains('open');$$('.q').forEach(x=>x.classList.remove('open'));if(!open)q.classList.add('open')}));
+// drag scroll
+const cards=$('#cards');let down=false,sx=0,sl=0;
+cards.addEventListener('mousedown',e=>{down=true;sx=e.pageX;sl=cards.scrollLeft;cards.style.scrollSnapType='none'});
+addEventListener('mouseup',()=>{down=false;cards.style.scrollSnapType=''});
+cards.addEventListener('mousemove',e=>{if(down){e.preventDefault();cards.scrollLeft=sl-(e.pageX-sx)}});
+// confetti + toast
+const toast=$('#toast');const say=()=>{toast.classList.add('on');setTimeout(()=>toast.classList.remove('on'),2600)};
+const confetti=()=>{if(reduce)return;const cols=['#ff6b5b','#ffc531','#4cc3ff','#3ccf8e','#8b6cff','#ff8fc7'];for(let i=0;i<90;i++){const c=document.createElement('i');c.className='conf';c.style.left=Math.random()*100+'vw';c.style.background=cols[i%cols.length];c.style.animationDuration=(1.8+Math.random()*1.8)+'s';c.style.animationDelay=Math.random()*.4+'s';c.style.borderRadius=Math.random()>.5?'50%':'2px';document.body.append(c);setTimeout(()=>c.remove(),4200)}};
+$('#form').addEventListener('submit',e=>{e.preventDefault();confetti();say()});
+$$('a[href="#"]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();say()}));
+})();
+</script>
+</body>
+</html>

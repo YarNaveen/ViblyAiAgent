@@ -96,4 +96,7 @@ export const DEMO_WEBSITES: { slug: string; title: string; industry: string }[] 
   { slug: "furniture", title: "Oak & Ember · Furniture store", industry: "furniture" },
   { slug: "health-clinic", title: "Sunrise Family Clinic · Health clinic", industry: "healthcare" },
   { slug: "portfolio", title: "Aarav Mehta · Photographer portfolio", industry: "general" },
+  { slug: "jewellery", title: "Swarnika Fine Jewellery · Jewellery", industry: "jewellery" },
+  { slug: "school", title: "Brightwings School · School", industry: "education" },
+  { slug: "fitness", title: "Forge Fitness Club · Gym & fitness", industry: "gym" },
 ];

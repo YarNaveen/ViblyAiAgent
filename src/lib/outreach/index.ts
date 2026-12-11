@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { addTracking, canTrack } from "./tracking";
 import { env } from "../config";
 import { all, audit, count, get, getSetting, insert, now, parseJson, run, uid, update } from "../db";
 import { sendingEnabled } from "../flags";
@@ -28,6 +29,7 @@ export type LeadMessage = {
   id: string; lead_id: string; direction: "out" | "in"; channel: Channel; subject: string; body: string;
   status: "draft" | "approved" | "sent" | "failed" | "received" | "skipped"; intent: string | null; needs_human: number; author: string;
   external_id: string | null; error: string | null; created_at: string; sent_at: string | null; approved_by: string | null; approved_at: string | null;
+  opened_at?: string | null; last_opened_at?: string | null; open_count?: number; clicked_at?: string | null; click_count?: number;
   kind: "first" | "followup" | "reply";
 };
 
@@ -124,13 +126,15 @@ export async function draftForLeads(ids: string[]) {
 
 /* --------------------------------- Send --------------------------------- */
 
-export function renderEmail(l: Lead, body: string, base: string) {
+/** The email's text and HTML. With `trackId` (the message id) the HTML gets open and click tracking. */
+export function renderEmail(l: Lead, body: string, base: string, trackId?: string) {
   const unsub = `${base}/u/${l.token}`;
   const main = fillLinks(body, l, base);
   const footer = [env.outreachAddress, `Don't want emails from us? ${unsub}`].filter(Boolean).join("\n");
   const text = `${bodyToText(main)}\n\n—\n${footer}`;
-  const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#232825;max-width:640px">${bodyToHtml(main)}<p style="margin-top:28px;padding-top:12px;border-top:1px solid #e5e7eb;font-size:12px;color:#6b706c">${bodyToHtml(footer).replace(/<\/?p[^>]*>/g, "")}</p></div>`;
-  return { text, html, oneClick: `${base}/api/public/lead/${l.token}/unsubscribe` };
+  const plain = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#232825;max-width:640px">${bodyToHtml(main)}<p style="margin-top:28px;padding-top:12px;border-top:1px solid #e5e7eb;font-size:12px;color:#6b706c">${bodyToHtml(footer).replace(/<\/?p[^>]*>/g, "")}</p></div>`;
+  const html = trackId && canTrack(base) ? addTracking(plain, base, trackId) : plain;
+  return { text, html, plain, oneClick: `${base}/api/public/lead/${l.token}/unsubscribe` };
 }
 
 /** Is the WhatsApp 24-hour customer-service window open (they messaged us in the last 24 h)? */
@@ -153,7 +157,7 @@ export async function deliver(l: Lead, m: LeadMessage, base: string): Promise<Se
   }
   if (!l.email) return { ok: false, error: "No email address" };
   if (await isSuppressed(l.email)) return { ok: false, error: "Address has unsubscribed" };
-  const { text, html, oneClick } = renderEmail(l, m.body, base);
+  const { text, html, oneClick } = renderEmail(l, m.body, base, m.id);
   return sendEmail({ to: l.email, subject: m.subject, text, html, oneClick });
 }
 

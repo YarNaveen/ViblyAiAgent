@@ -114,6 +114,9 @@ const ADDED_COLUMNS: [string, string][] = [
   // Workspaces: the original team shares "main"; everyone who signs up gets a fresh, empty one of their own.
   ["users", "workspace TEXT NOT NULL DEFAULT 'main'"], ["leads", "workspace TEXT NOT NULL DEFAULT 'main'"],
   ["discovery_jobs", "workspace TEXT NOT NULL DEFAULT 'main'"],
+  // Email tracking: when a sent email was first/last opened and its links clicked (see outreach/tracking.ts).
+  ["lead_messages", "opened_at TEXT"], ["lead_messages", "last_opened_at TEXT"], ["lead_messages", "open_count INTEGER NOT NULL DEFAULT 0"],
+  ["lead_messages", "clicked_at TEXT"], ["lead_messages", "click_count INTEGER NOT NULL DEFAULT 0"],
 ];
 
 const INDEXES = `

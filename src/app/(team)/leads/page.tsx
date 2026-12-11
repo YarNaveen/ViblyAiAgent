@@ -18,13 +18,16 @@ type LeadRow = {
   last_contact_at: string | null; updated_at: string; research_status: string; source: string; job_id: string | null; description: string; draft: Draft; last: { direction: string; body: string; created_at: string } | null;
   /** WhatsApp number to open (the test number in test mode) and the draft with links filled in. */
   wa: string; waText: string;
+  /** Email open/click tracking over every email we sent this business. */
+  track: Track | null;
 };
+type Track = { sent: number; sentAt: string | null; opens: number; openedAt: string | null; lastOpenedAt: string | null; clicks: number; clickedAt: string | null };
 type Data = {
   leads: LeadRow[]; counts: Record<string, number>;
-  config: { places: boolean; discovery?: string; email: boolean; sendingOn?: boolean; llm: boolean; aiReason?: string; inbound: boolean; publicUrl: string; company: string; from: string; address: string };
+  config: { places: boolean; discovery?: string; email: boolean; sendingOn?: boolean; llm: boolean; aiReason?: string; tracking?: boolean; inbound: boolean; publicUrl: string; company: string; from: string; address: string };
   sending: { sentToday: number; limit: number; waiting: number; on?: boolean };
 };
-type Msg = { id: string; direction: "out" | "in"; channel: string; subject: string; body: string; status: string; intent: string | null; needs_human: number; author: string; external_id: string | null; error: string | null; created_at: string };
+type Msg = { id: string; direction: "out" | "in"; channel: string; subject: string; body: string; status: string; intent: string | null; needs_human: number; author: string; external_id: string | null; error: string | null; created_at: string; open_count?: number; opened_at?: string | null; last_opened_at?: string | null; click_count?: number; clicked_at?: string | null };
 type Status = "verified" | "assumption";
 type Report = {
   overview: string; category: string; products_services: string[];
@@ -41,6 +44,7 @@ type Detail = { research: Research; lead: LeadRow; messages: Msg[]; details: (Re
 
 const TABS: { id: string; label: string }[] = [
   { id: "", label: "All" }, { id: "attention", label: "Needs you" }, { id: "new", label: "New" }, { id: "drafted", label: "Drafted" }, { id: "contacted", label: "Contacted" },
+  { id: "opened", label: "Opened" }, { id: "unopened", label: "Not opened" },
   { id: "replied", label: "Replied" }, { id: "interested", label: "Interested" }, { id: "onboarded", label: "Details received" }, { id: "not_interested", label: "Not interested" }, { id: "unsubscribed", label: "Unsubscribed" },
 ];
 const STATUS_TONE: Record<string, "gray" | "blue" | "violet" | "amber" | "green" | "red" | "pink"> = {
@@ -272,6 +276,7 @@ function Leads() {
                       </span>
                       <span className="block truncate text-[11.5px] text-muted">{l.category} · {l.area}{l.email ? "" : " · no email"}</span>
                     </span>
+                    {l.track && <OpenBadge t={l.track} />}
                     <Badge tone={STATUS_TONE[l.status] || "gray"} className="shrink-0">{l.status === "onboarded" ? "details in" : l.status.replace(/_/g, " ")}</Badge>
                     <span className={cx("text-grad w-8 shrink-0 bg-gradient-to-r text-right text-[14px] font-semibold tabular-nums", GRADIENTS[scoreTone(l.score)].text)}>{l.score}</span>
                   </button>
@@ -408,6 +413,12 @@ function LeadDrawer({ id, onClose, onChanged, emailOn, inline }: { id: string; o
                         {m.direction === "in" ? (m.author === "logged" ? "They said (logged by you)" : "They replied") : authorLabel(m.author)} · {timeAgo(m.created_at)}{m.external_id === "simulated" ? " · simulated in an old version, never delivered" : m.external_id === "manual" ? " · sent by you" : ""}
                       </p>
                       <p className="whitespace-pre-wrap leading-relaxed">{m.direction === "out" ? withLink(m.body) : m.body}</p>
+                      {m.direction === "out" && m.channel === "email" && m.status === "sent" && (
+                        <p className="mt-2 text-[11px] text-white/70">
+                          {(m.open_count || 0) > 0 ? `👁 Opened ${m.open_count}× · first ${timeAgo(m.opened_at || "")}${m.last_opened_at && m.last_opened_at !== m.opened_at ? ` · last ${timeAgo(m.last_opened_at)}` : ""}` : "Not opened yet"}
+                          {(m.click_count || 0) > 0 ? ` · 🔗 clicked ${m.click_count}× (${timeAgo(m.clicked_at || "")})` : ""}
+                        </p>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -684,4 +695,11 @@ function WhatsAppQueue({ leads, onClose }: { leads: LeadRow[]; onClose: () => vo
       </div>
     </Modal>
   );
+}
+
+/** Did they open our email? Shown on each business that we emailed. */
+function OpenBadge({ t }: { t: Track }) {
+  if (t.clicks > 0) return <span className="shrink-0" title={`Clicked a link ${t.clicks}× · opened ${t.opens}×`}><Badge tone="green">clicked</Badge></span>;
+  if (t.opens > 0) return <span className="shrink-0" title={`Opened ${t.opens}× · last ${timeAgo(t.lastOpenedAt || t.openedAt || "")}`}><Badge tone="blue">opened {t.opens}×</Badge></span>;
+  return <span className="shrink-0" title={`Emailed ${t.sent}× · last sent ${timeAgo(t.sentAt || "")}`}><Badge tone="gray">not opened</Badge></span>;
 }

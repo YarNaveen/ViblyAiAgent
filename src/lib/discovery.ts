@@ -48,12 +48,12 @@ export async function createJob(userId: string, workspace: string, input: { name
 
 export async function setJobStatus(id: string, action: "start" | "pause" | "resume" | "cancel", userId: string, workspace?: string) {
   const j = await getJob(id);
-  if (!j || (workspace && (j.workspace || "main") !== workspace)) throw new Error("Job not found");
+  if (!j || (workspace && (j.workspace || "main") !== workspace)) throw new Error("Search not found");
   const t = now();
   if ((action === "start" || action === "resume") && ["draft", "paused", "failed"].includes(j.status)) await update("discovery_jobs", id, { status: "running", error: null, started_at: j.started_at || t, updated_at: t });
   else if (action === "pause" && j.status === "running") await update("discovery_jobs", id, { status: "paused", updated_at: t });
   else if (action === "cancel" && !["completed", "cancelled"].includes(j.status)) await update("discovery_jobs", id, { status: "cancelled", finished_at: t, updated_at: t });
-  else throw new Error(`Can't ${action} a ${j.status} job`);
+  else throw new Error(`Can't ${action} a ${j.status} search`);
   await audit("admin", `discovery.${action}`, userId, id);
   void kickDiscovery();
   return (await getJob(id))!;
@@ -92,11 +92,11 @@ export const EDITABLE: JobStatus[] = ["draft", "paused", "failed"];
  */
 export async function editJob(id: string, workspace: string, userId: string, b: Record<string, unknown>) {
   const j = await getJob(id);
-  if (!j || (j.workspace || "main") !== workspace) throw new Error("Job not found");
+  if (!j || (j.workspace || "main") !== workspace) throw new Error("Search not found");
   const name = typeof b.name === "string" ? b.name.trim().slice(0, 120) : "";
   const t = now();
   if (!EDITABLE.includes(j.status) || b.nameOnly) {
-    if (!name) throw new Error("Enter a job name");
+    if (!name) throw new Error("Enter a name for this search");
     await update("discovery_jobs", id, { name, updated_at: t });
   } else {
     const x = jobInput(b);
@@ -114,8 +114,8 @@ export async function editJob(id: string, workspace: string, userId: string, b: 
 /** Delete a job (not while running). The businesses it found stay in Vendors. */
 export async function deleteJob(id: string, workspace: string, userId: string) {
   const j = await getJob(id);
-  if (!j || (j.workspace || "main") !== workspace) throw new Error("Job not found");
-  if (j.status === "running") throw new Error("Pause or cancel this job before deleting it");
+  if (!j || (j.workspace || "main") !== workspace) throw new Error("Search not found");
+  if (j.status === "running") throw new Error("Pause or stop this search before deleting it");
   await run("UPDATE leads SET job_id = NULL WHERE job_id = ?", id);
   await run("DELETE FROM discovery_jobs WHERE id = ?", id);
   await audit("admin", "discovery.delete", userId, id, { name: j.name, added: j.added });

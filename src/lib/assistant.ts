@@ -107,13 +107,13 @@ export async function briefing(user: User, hour: number) {
   if (s.queued && !s.sendingOn) priorities.push({ title: `${plural(s.queued, "approved message")} waiting: sending is off`, lines: ["Nothing has been sent. An owner can turn sending on when ready."], href: "/leads", tone: "info" });
   if (s.onboarded) priorities.push({ title: `${plural(s.onboarded, "vendor")} sent their details`, lines: ["Their products, prices and preferences are ready for the creative team."], href: "/leads", tone: "ok" });
   if (s.unresearched) priorities.push({ title: `${plural(s.unresearched, "new business", "new businesses")} not yet researched`, lines: ["Say “research the top 5” and I'll read their listings and websites."], href: "/leads", tone: "info" });
-  for (const j of s.jobsFailed) priorities.push({ title: `Discovery job failed: ${j.name}`, lines: [j.error || "Unknown error"], href: "/discovery", tone: "warn" });
-  if (!s.demos) priorities.push({ title: "No demos added yet", lines: ["Vendors see your best work on their sample page. Add a few videos, posters, social posts or websites."], href: "/demos", tone: "warn" });
+  for (const j of s.jobsFailed) priorities.push({ title: `A business search failed: ${j.name}`, lines: [j.error || "Unknown error"], href: "/discovery", tone: "warn" });
+  if (!s.demos) priorities.push({ title: "No demos added yet", lines: ["Vendors see your best work on their sample page. Add a few videos, posters or websites."], href: "/demos", tone: "warn" });
 
   const overview = s.businesses
     ? `You have ${plural(s.businesses, "business", "businesses")} in the pipeline${s.newToday ? `, ${s.newToday} found today` : ""}. ${s.researched} researched, ${s.contacted + s.replied + s.interested + s.onboarded} contacted, ${s.replied + s.interested + s.onboarded} replied and ${s.onboarded} onboarded.`
     : "The pipeline is empty. Tell me a type of business and a city, and I'll start discovering.";
-  const running = s.jobsRunning.length ? ` ${plural(s.jobsRunning.length, "discovery job")} running right now.` : "";
+  const running = s.jobsRunning.length ? ` ${plural(s.jobsRunning.length, "business search", "business searches")} running right now.` : "";
   const offline = s.systems.filter((x) => !x.ok);
   const sys = offline.length ? `${offline.length} of 4 systems are in free or off mode: ${offline.map((x) => x.label.toLowerCase()).join(", ")}.` : "All systems are online.";
   const todo = priorities.length ? `${plural(priorities.length, "thing")} need your attention. First: ${priorities[0].title.toLowerCase()}.` : "Nothing needs you right now.";
@@ -164,7 +164,7 @@ export const TOPICS: Record<string, { title: string; text: string; href?: string
     title: "How Vibly works",
     text: "Six steps. One: Discovery finds local businesses by city and category from OpenStreetMap (free) or Google's official business listings. Two: Research reads each business's listing and own website and writes an opportunity report, marking what is verified and what is a guess. Three: I write a short, personal message with free sample posters and your demo videos. Four: you approve, and an owner turns sending on; only then is anything sent. Five: when they reply, I read it, draft an answer for you to approve, and flag anything unclear. Six: interested businesses fill a details form, and their products and prices go to the creative team.",
   },
-  discovery: { title: "Discovery", href: "/discovery", text: "Discovery searches OpenStreetMap (free) or Google Places for businesses by country, state, city and category, with filters for website, social media, rating and reviews. Each search is a job you can start, pause, resume or cancel. It only uses permitted sources and never contacts anyone; found businesses land in Vendors as new." },
+  discovery: { title: "Discovery", href: "/discovery", text: "Discovery searches OpenStreetMap (free) or Google Places for businesses by country, state, city and category, with filters for website, social media, rating and reviews. You can start, pause, resume or stop each search. It only uses permitted sources and never contacts anyone; found businesses land in Vendors as new." },
   research: { title: "Research", href: "/leads", text: "Research reads the business listing and up to four pages of their own website, respecting robots rules. It never opens social media profiles. The report gives an overview, their marketing presence, gaps, recommended services, a campaign idea, a first sample, a score and a confidence level. Every claim is tagged verified, with its source, or assumption." },
   vendors: { title: "Vendors", href: "/leads", text: "Vendors is your pipeline. Each business moves from new, to drafted, contacted, replied, interested and finally details received. Open any business to see its research, the conversation, your notes and the links to its sample page and details form." },
   messages: { title: "Messages and approval", href: "/leads", text: "I write each first message for one business, mentioning what I noticed about them and linking to their free sample page. Messages wait as drafts until you press Approve and send. Businesses without a public email get a message you can send yourself on WhatsApp. Every email has an unsubscribe link, and there is a daily sending limit." },
@@ -301,14 +301,14 @@ export async function command(user: User, text: string, history: ChatTurn[] = []
     }
     case "jobs": {
       const jobs = (await listJobs(ws)).slice(0, 6);
-      if (!jobs.length) return { reply: "No discovery jobs yet.", speak: "No discovery jobs yet." };
-      return { reply: `Your latest discovery jobs:`, speak: `${plural(s.jobsRunning.length, "job")} running, ${s.jobsPaused.length} paused.`, cards: jobs.map((j) => ({ title: `${j.name}`, lines: [`${j.status} · ${j.found} found · ${j.added} added`], href: "/discovery", tone: j.status === "failed" ? "warn" as const : "info" as const })) };
+      if (!jobs.length) return { reply: "No business searches yet.", speak: "No business searches yet." };
+      return { reply: `Your latest business searches:`, speak: `${plural(s.jobsRunning.length, "search", "searches")} running, ${s.jobsPaused.length} paused.`, cards: jobs.map((j) => ({ title: `${j.name}`, lines: [`${j.status} · ${j.found} found · ${j.added} added`], href: "/discovery", tone: j.status === "failed" ? "warn" as const : "info" as const })) };
     }
     case "pause":
     case "resume": {
       const targets = it.intent === "pause" ? s.jobsRunning : s.jobsPaused;
       for (const j of targets) await setJobStatus(j.id, it.intent, user.id, ws);
-      const msg = targets.length ? `${it.intent === "pause" ? "Paused" : "Resumed"} ${plural(targets.length, "discovery job")}.` : `No ${it.intent === "pause" ? "running" : "paused"} jobs.`;
+      const msg = targets.length ? `${it.intent === "pause" ? "Paused" : "Resumed"} ${plural(targets.length, "business search", "business searches")}.` : `No ${it.intent === "pause" ? "running" : "paused"} searches.`;
       return { reply: msg, speak: msg, actions: [{ label: "Discovery", href: "/discovery" }] };
     }
     case "explain": {

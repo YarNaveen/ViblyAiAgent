@@ -5,7 +5,7 @@ import { wsOf } from "@/lib/workspace";
 
 export const GET = authed(async ({ params, user }) => {
   const j = await get<DiscoveryJob>("SELECT * FROM discovery_jobs WHERE id = ? AND workspace = ?", param(params, "id"), wsOf(user));
-  if (!j) throw new HttpError(404, "Job not found");
+  if (!j) throw new HttpError(404, "Search not found");
   return { job: jobView(j) };
 });
 
@@ -17,7 +17,7 @@ export const POST = authed(async ({ params, req, user }) => {
   try {
     return { job: jobView((await setJobStatus(param(params, "id"), action as "start", user.id, wsOf(user))) as DiscoveryJob) };
   } catch (e) {
-    throw new HttpError(400, e instanceof Error ? e.message : "Couldn't update job");
+    throw new HttpError(400, e instanceof Error ? e.message : "Couldn't update this search");
   }
 }, "discover");
 
@@ -27,7 +27,7 @@ export const PATCH = authed(async ({ params, req, user }) => {
   try {
     return { job: jobView(await editJob(param(params, "id"), wsOf(user), user.id, b)) };
   } catch (e) {
-    throw new HttpError(400, e instanceof Error ? e.message : "Couldn't edit job");
+    throw new HttpError(400, e instanceof Error ? e.message : "Couldn't edit this search");
   }
 }, "discover");
 
@@ -36,6 +36,6 @@ export const DELETE = authed(async ({ params, user }) => {
   try {
     return await deleteJob(param(params, "id"), wsOf(user), user.id);
   } catch (e) {
-    throw new HttpError(400, e instanceof Error ? e.message : "Couldn't delete job");
+    throw new HttpError(400, e instanceof Error ? e.message : "Couldn't delete this search");
   }
 }, "discover");

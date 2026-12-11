@@ -3,7 +3,7 @@ import { Fragment, Suspense, useEffect, useState, useSyncExternalStore } from "r
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
-  AlertTriangle, Check, ChevronDown, FileSearch, Plus, Radar, ExternalLink, Globe, Mail, MapPin, MessageCircle, Phone, Search, Send, Sparkles, Star, Target, Trash2, UserCheck, X,
+  AlertTriangle, Check, ChevronDown, FileSearch, ScanSearch, Store, ExternalLink, Globe, Mail, MapPin, MessageCircle, Phone, Search, Send, Sparkles, Star, Trash2, UserCheck, X,
 } from "lucide-react";
 import { api, timeAgo, useApi } from "@/lib/client";
 import { stripPrices } from "@/lib/outreach/prices";
@@ -174,7 +174,7 @@ function Leads() {
   const setupIssues = cfg ? [cfg.places, cfg.email, cfg.sendingOn !== false, cfg.inbound].filter((x) => !x).length : 0;
   return (
     <div className="flex flex-col gap-3 lg:h-[calc(100vh-32px)]">
-      <PageHeader title="Vendors" subtitle="Review, research and message businesses. Nothing is sent until you approve." icon={<Target className="size-5" />}
+      <PageHeader title="Vendors" subtitle="Review, research and message businesses. Nothing is sent until you approve." icon={<Store className="size-5" />}
         actions={<>
           {cfg && (
             <Popover width={380} trigger={() => (
@@ -194,7 +194,7 @@ function Leads() {
               <p className="mt-3 text-[12px] text-muted">Sent today {d.data?.sending.sentToday}/{d.data?.sending.limit}{d.data?.sending.waiting ? ` · ${d.data.sending.waiting} queued` : ""}</p>
             </Popover>
           )}
-          <Popover width={380} open={finding} onOpenChange={setFinding} trigger={() => <Button variant="dark" icon={<Plus className="size-4" />}>Find businesses</Button>}>
+          <Popover width={380} open={finding} onOpenChange={setFinding} trigger={() => <Button variant="dark" icon={<ScanSearch className="size-4" />}>Find businesses</Button>}>
             <form onSubmit={(e) => void search(e).then(() => setFinding(false))} className="space-y-2.5">
               <p className="text-[13px] font-medium">Find new businesses</p>
               <Input required placeholder="Type of business, e.g. Restaurants" value={find.query} onChange={(e) => setFind({ ...find, query: e.target.value })} />
@@ -236,7 +236,7 @@ function Leads() {
           <option value="" disabled>More…</option>
           {TABS.filter((t) => MORE_TABS.includes(t.id)).map((t) => <option key={t.id} value={t.id} className="text-ink">{t.label} ({counts[t.id] ?? 0})</option>)}
         </Select>
-        {job && <Link href="/leads" className="flex shrink-0 items-center gap-1 rounded-[10px] bg-blue-50 px-3 py-1.5 text-[12px] text-blue-700"><Radar className="size-3.5" />One discovery job<X className="size-3.5" /></Link>}
+        {job && <Link href="/leads" className="flex shrink-0 items-center gap-1 rounded-[10px] bg-blue-50 px-3 py-1.5 text-[12px] text-blue-700"><ScanSearch className="size-3.5" />From one search<X className="size-3.5" /></Link>}
         <div className="flex h-9 w-full items-center gap-2 rounded-[10px] bg-slate-100/80 px-3 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-200 sm:w-60">
           <Search className="size-4 text-muted" />
           <input className="min-w-0 flex-1 bg-transparent text-[13px] outline-none" placeholder="Search vendors" value={q} onChange={(e) => setQ(e.target.value)} />

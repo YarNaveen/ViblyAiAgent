@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
-import { Clapperboard, ExternalLink, Globe, Image as ImageIcon, LayoutGrid, Trash2, Upload, Video } from "lucide-react";
+import { Images, ExternalLink, Globe, Image as ImageIcon, LayoutGrid, Trash2, Upload, Video } from "lucide-react";
 import { api, useApi } from "@/lib/client";
 import { Button, Field, Input, PageHeader, Popover, SURFACE, Select, cx, useToast } from "@/components/ui";
 import { GRADIENTS, StatCard, StatRow, type Tone } from "@/components/kpi";
@@ -75,7 +75,7 @@ export default function DemosPage() {
 
   return (
     <div className="flex flex-col gap-4 lg:h-[calc(100vh-32px)]">
-      <PageHeader title="Demo" subtitle="Your best work: videos, posters and websites. Each vendor's sample page shows up to 6, matched to their type of business." icon={<Clapperboard className="size-5" />}
+      <PageHeader title="Demo" subtitle="Your best work: videos, posters and websites. Each vendor's sample page shows up to 6, matched to their type of business." icon={<Images className="size-5" />}
         actions={d.data?.canEdit !== false && <>
           <Popover width={380} open={adding} onOpenChange={setAdding} trigger={() => <Button variant="dark" icon={<Upload className="size-4" />}>Add demo</Button>}>
             <form onSubmit={(e) => void upload(e)} className="space-y-3">
@@ -124,7 +124,7 @@ export default function DemosPage() {
       <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-2 pt-1">
         {d.data && media.length === 0 && (
           <div className="grid h-full min-h-[300px] place-items-center rounded-[10px] border-2 border-dashed border-line bg-white/70 text-center">
-            <div><Clapperboard className="mx-auto size-8 text-muted/50" /><p className="mt-2 font-medium">No demos yet</p><p className="max-w-sm text-[13px] text-muted">Add your best work: a few videos, posters and websites. Use work you made and have the right to show.</p>
+            <div><Images className="mx-auto size-8 text-muted/50" /><p className="mt-2 font-medium">No demos yet</p><p className="max-w-sm text-[13px] text-muted">Add your best work: a few videos, posters and websites. Use work you made and have the right to show.</p>
               {d.data.canEdit !== false ? <Button variant="dark" className="mt-3" icon={<Upload className="size-4" />} onClick={() => setAdding(true)}>Upload the first one</Button> : <p className="mt-3 text-[12.5px] text-muted">The owner or an admin adds demos here.</p>}</div>
           </div>
         )}

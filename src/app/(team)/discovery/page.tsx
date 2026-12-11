@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { AlertCircle, Ban, Check, CheckCircle2, ListChecks, Loader2, MapPin, Pause, Pencil, Play, Plus, Radar, RotateCcw, Search, SlidersHorizontal, Trash2, UserPlus } from "lucide-react";
+import { Store, AlertCircle, Check, CheckCircle2, CircleX, Filter, ListChecks, Loader2, MapPin, Pause, Pencil, Play, Plus, ScanSearch, RotateCcw, Search, SlidersHorizontal, Trash2, UserPlus } from "lucide-react";
 import { api, timeAgo, useApi } from "@/lib/client";
 import { Badge, Button, Field, Input, Modal, PageHeader, Popover, SURFACE, Select, cx, useToast } from "@/components/ui";
 import { StatCard, StatRow } from "@/components/kpi";
@@ -53,12 +53,12 @@ export default function DiscoveryPage() {
           filters: { website: f.website, social: f.social, minRating: f.minRating, minReviews: f.minReviews, maxReviews: f.maxReviews },
         },
       });
-      toast(start ? "Discovery started. Businesses appear in Vendors as they're found." : "Job saved as draft", "ok");
+      toast(start ? "Discovery started. Businesses appear in Vendors as they're found." : "Search saved as a draft", "ok");
       setF(EMPTY);
       setCats([]);
       void d.reload();
     } catch (e) {
-      toast(e instanceof Error ? e.message : "Couldn't create job", "error");
+      toast(e instanceof Error ? e.message : "Couldn't save this search", "error");
     } finally {
       setBusy(null);
     }
@@ -69,7 +69,7 @@ export default function DiscoveryPage() {
       await api(`/api/discovery/${id}`, { body: { action } });
       void d.reload();
     } catch (e) {
-      toast(e instanceof Error ? e.message : "Couldn't update job", "error");
+      toast(e instanceof Error ? e.message : "Couldn't update this search", "error");
     } finally {
       setBusy(null);
     }
@@ -97,7 +97,7 @@ export default function DiscoveryPage() {
       setDel(null);
       void d.reload();
     } catch (e) {
-      toast(e instanceof Error ? e.message : "Couldn't delete job", "error");
+      toast(e instanceof Error ? e.message : "Couldn't delete this search", "error");
     } finally {
       setBusy(null);
     }
@@ -111,16 +111,14 @@ export default function DiscoveryPage() {
 
   return (
     <div className="flex flex-col gap-4 lg:h-[calc(100vh-32px)]">
-      <PageHeader title="Discovery" subtitle="Find businesses by area and category. Nothing is sent: results land in Vendors for review." icon={<Radar className="size-5" />}
-        actions={d.data && (d.data.live
-          ? <a href={d.data.source === "osm" ? "https://www.openstreetmap.org/copyright" : undefined} target="_blank" rel="noreferrer" className="rounded-[10px] border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[12px] font-medium text-emerald-800">{d.data.source === "osm" ? "Data © OpenStreetMap contributors" : d.data.sourceLabel || "Live data"}</a>
-          : <span className="rounded-[10px] border border-amber-200 bg-amber-50 px-3 py-1.5 text-[12px] font-medium text-amber-800" title="DISCOVERY_SOURCE=demo is set">Sample data</span>)} />
+      <PageHeader title="Discovery" subtitle="Find businesses by area and category. Nothing is sent: results land in Vendors for review." icon={<ScanSearch className="size-5" />}
+ />
 
       <StatRow>
-        <StatCard icon={<Radar />} label="Discovery jobs" value={jobs.length} tone="blue" sub={`${jobs.filter((j) => j.status === "running").length} running`} />
-        <StatCard icon={<Search />} label="Businesses found" value={sum("found")} tone="violet" sub="all jobs" />
+        <StatCard icon={<ScanSearch />} label="Searches" value={jobs.length} tone="blue" sub={`${jobs.filter((j) => j.status === "running").length} running`} />
+        <StatCard icon={<Store />} label="Businesses found" value={sum("found")} tone="violet" sub="all searches" />
         <StatCard icon={<UserPlus />} label="Added to Vendors" value={sum("added")} tone="green" href="/leads" pct={sum("found") ? (sum("added") / sum("found")) * 100 : 0} />
-        <StatCard icon={<Ban />} label="Skipped or filtered" value={sum("skipped") + sum("filtered")} tone="amber" sub="duplicates, filters" />
+        <StatCard icon={<Filter />} label="Skipped or filtered" value={sum("skipped") + sum("filtered")} tone="amber" sub="duplicates, filters" />
       </StatRow>
 
       {/* Slim search toolbar */}
@@ -149,12 +147,12 @@ export default function DiscoveryPage() {
               <Field label="Per category"><Select value={f.perCategory} onChange={set("perCategory")}>{["10", "20", "40", "60", "100", "200", "500"].map((n) => <option key={n} value={n}>{n === "500" ? "All (up to 500)" : `${n} results`}</option>)}</Select></Field>
               <Field label="Min reviews"><Input type="number" min="0" value={f.minReviews} onChange={set("minReviews")} placeholder="Any" /></Field>
               <Field label="Max reviews"><Input type="number" min="0" value={f.maxReviews} onChange={set("maxReviews")} placeholder="Any" /></Field>
-              <Field label="Job name (optional)" className="col-span-2"><Input value={f.name} onChange={set("name")} placeholder="Auto-named from categories and area" /></Field>
+              <Field label="Search name (optional)" className="col-span-2"><Input value={f.name} onChange={set("name")} placeholder="Auto-named from categories and area" /></Field>
             </div>
             <button type="button" onClick={() => setF({ ...EMPTY, city: f.city, state: f.state, country: f.country, keywords: f.keywords })} className="mt-3 text-[12px] text-muted hover:text-ink">Reset filters</button>
           </Popover>
           <Button variant="secondary" loading={busy === "save"} onClick={() => void create(false)}>Save draft</Button>
-          <Button variant="dark" loading={busy === "start"} icon={<Play className="size-4" />} onClick={() => void create(true)}>Search</Button>
+          <Button variant="dark" loading={busy === "start"} icon={<Search className="size-4" />} onClick={() => void create(true)}>Search</Button>
         </div>
         {/* Categories: one scrolling row */}
         <div className="no-scrollbar fade-x mt-2.5 flex items-center gap-1.5 overflow-x-auto">
@@ -171,7 +169,7 @@ export default function DiscoveryPage() {
         </div>
       </div>
 
-      {/* Jobs: fills the rest of the screen and scrolls inside */}
+      {/* Searches: fills the rest of the screen and scrolls inside */}
       <div className={cx("page-in flex min-h-[320px] flex-1 flex-col overflow-hidden", SURFACE)}>
         <div className="grid grid-cols-[minmax(0,2.2fr)_110px_minmax(0,1.4fr)_150px_auto] items-center gap-4 border-b border-line bg-slate-50/70 px-5 py-2.5 text-[11.5px] font-medium uppercase tracking-wide text-muted max-md:hidden">
           <span>Businesses</span><span>Status</span><span>Progress</span><span>Results</span><span className="w-[252px] text-right">Actions</span>
@@ -179,7 +177,7 @@ export default function DiscoveryPage() {
         <div className="flex-1 overflow-y-auto">
           {d.data && jobs.length === 0 && (
             <div className="grid h-full place-items-center p-10 text-center">
-              <div><Radar className="mx-auto size-8 text-muted/50" /><p className="mt-2 font-medium">No discovery jobs yet</p><p className="text-[13px] text-muted">Type an area above, pick categories and press Search.</p></div>
+              <div><ScanSearch className="mx-auto size-8 text-muted/50" /><p className="mt-2 font-medium">No searches yet</p><p className="text-[13px] text-muted">Type an area above, pick categories and press Search.</p></div>
             </div>
           )}
           {jobs.map((j) => {
@@ -193,7 +191,7 @@ export default function DiscoveryPage() {
               j.filters.maxReviews != null && `≤${j.filters.maxReviews} reviews`,
             ].filter(Boolean).join(" · ");
             return (
-              <div key={j.id} role="link" tabIndex={0} title={`Open the ${j.added} businesses this job found in Vendors`}
+              <div key={j.id} role="link" tabIndex={0} title={`Open the ${j.added} businesses this search found in Vendors`}
                 onClick={() => router.push(`/leads?job=${j.id}`)} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) router.push(`/leads?job=${j.id}`); }}
                 className="grid cursor-pointer items-center gap-x-4 gap-y-2 border-b border-line/70 px-5 py-3 transition hover:bg-blue-50/40 focus-visible:bg-blue-50/60 focus-visible:outline-none md:grid-cols-[minmax(0,2.2fr)_110px_minmax(0,1.4fr)_150px_auto]">
                 <div className="flex min-w-0 items-center gap-3">
@@ -214,13 +212,13 @@ export default function DiscoveryPage() {
                   <span><b className="text-grad bg-gradient-to-r from-emerald-500 to-teal-400 text-[15px] font-semibold">{j.added}</b> added</span>
                 </div>
                 <div className="flex w-full flex-wrap justify-end gap-1.5 md:w-[252px]" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-                  {["draft", "paused", "failed"].includes(j.status) && <Button size="sm" variant="dark" loading={busy === j.id + (j.status === "draft" ? "start" : "resume")} icon={<Play className="size-3.5" />} onClick={() => void act(j.id, j.status === "draft" ? "start" : "resume")}>{j.status === "draft" ? "Search" : "Resume"}</Button>}
+                  {["draft", "paused", "failed"].includes(j.status) && <Button size="sm" variant="dark" loading={busy === j.id + (j.status === "draft" ? "start" : "resume")} icon={j.status === "draft" ? <Search className="size-3.5" /> : <Play className="size-3.5" />} onClick={() => void act(j.id, j.status === "draft" ? "start" : "resume")}>{j.status === "draft" ? "Search" : "Resume"}</Button>}
                   {j.status === "running" && <Button size="sm" variant="secondary" loading={busy === j.id + "pause"} icon={<Pause className="size-3.5" />} onClick={() => void act(j.id, "pause")}>Pause</Button>}
                   {j.added > 0 && <Link href={`/leads?job=${j.id}`} title={`Review the ${j.added} businesses it found`} className={ICON} aria-label="Review businesses"><ListChecks className="size-4" /></Link>}
-                  <button type="button" title="Edit job" onClick={() => setEdit(j)} className={ICON} aria-label="Edit job"><Pencil className="size-4" /></button>
+                  <button type="button" title="Edit search" onClick={() => setEdit(j)} className={ICON} aria-label="Edit search"><Pencil className="size-4" /></button>
                   {["completed", "cancelled", "failed"].includes(j.status) && <button type="button" title="Search again (copies this search to the bar above)" onClick={() => again(j)} className={ICON} aria-label="Search again"><RotateCcw className="size-4" /></button>}
-                  {!["completed", "cancelled"].includes(j.status) && <button type="button" title="Cancel job" disabled={busy === j.id + "cancel"} onClick={() => void act(j.id, "cancel")} className={cx(ICON, "hover:border-rose-200 hover:text-rose-600")} aria-label="Cancel job"><Ban className="size-4" /></button>}
-                  {j.status !== "running" && <button type="button" title="Delete job" onClick={() => setDel(j)} className={cx(ICON, "hover:border-rose-200 hover:text-rose-600")} aria-label="Delete job"><Trash2 className="size-4" /></button>}
+                  {!["completed", "cancelled"].includes(j.status) && <button type="button" title="Stop this search" disabled={busy === j.id + "cancel"} onClick={() => void act(j.id, "cancel")} className={cx(ICON, "hover:border-rose-200 hover:text-rose-600")} aria-label="Stop this search"><CircleX className="size-4" /></button>}
+                  {j.status !== "running" && <button type="button" title="Delete search" onClick={() => setDel(j)} className={cx(ICON, "hover:border-rose-200 hover:text-rose-600")} aria-label="Delete search"><Trash2 className="size-4" /></button>}
                 </div>
               </div>
             );
@@ -229,13 +227,13 @@ export default function DiscoveryPage() {
       </div>
 
       {edit && <EditJob job={edit} categories={d.data?.categories || []} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); void d.reload(); }} />}
-      <Modal open={Boolean(del)} onClose={() => setDel(null)} title="Delete this job?">
+      <Modal open={Boolean(del)} onClose={() => setDel(null)} title="Delete this search?">
         {del && <>
           <p className="text-[14px]"><b>{del.name}</b></p>
-          <p className="mt-2 text-[13.5px] text-muted">Only the job is removed from this list.{del.added > 0 ? ` The ${del.added} businesses it found stay in Vendors, with their messages and notes.` : ""}</p>
+          <p className="mt-2 text-[13.5px] text-muted">Only the search is removed from this list.{del.added > 0 ? ` The ${del.added} businesses it found stay in Vendors, with their messages and notes.` : ""}</p>
           <div className="mt-5 flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setDel(null)}>Keep it</Button>
-            <Button variant="danger" loading={busy === del.id + "delete"} icon={<Trash2 className="size-4" />} onClick={() => void remove(del)}>Delete job</Button>
+            <Button variant="danger" loading={busy === del.id + "delete"} icon={<Trash2 className="size-4" />} onClick={() => void remove(del)}>Delete search</Button>
           </div>
         </>}
       </Modal>
@@ -268,7 +266,7 @@ function EditJob({ job, categories, onClose, onSaved }: { job: Job; categories: 
           ? { name: v.name, city: v.city, state: v.state, country: v.country, keywords: v.keywords, categories: cats, perCategory: Number(v.perCategory), filters: { website: v.website, social: v.social, minRating: v.minRating, minReviews: v.minReviews, maxReviews: v.maxReviews } }
           : { name: v.name, nameOnly: true },
       });
-      toast("Job saved", "ok");
+      toast("Search saved", "ok");
       onSaved();
     } catch (e) {
       toast(e instanceof Error ? e.message : "Couldn't save", "error");
@@ -277,9 +275,9 @@ function EditJob({ job, categories, onClose, onSaved }: { job: Job; categories: 
     }
   };
   return (
-    <Modal open onClose={onClose} title="Edit job" wide={full}>
+    <Modal open onClose={onClose} title="Edit search" wide={full}>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Job name" className="sm:col-span-2"><Input value={v.name} onChange={set("name")} /></Field>
+        <Field label="Search name" className="sm:col-span-2"><Input value={v.name} onChange={set("name")} /></Field>
         {full ? <>
           <Field label="City / area">
             <div className="relative rounded-[10px] border border-line bg-white px-3 focus-within:border-blue-300">
@@ -309,8 +307,8 @@ function EditJob({ job, categories, onClose, onSaved }: { job: Job; categories: 
               </span>
             </div>
           </div>
-          {job.status === "paused" && <p className="text-[12px] text-muted sm:col-span-2">If you change the area or categories, this job searches again from the start when you resume. Businesses already in Vendors are skipped.</p>}
-        </> : <p className="text-[12.5px] text-muted sm:col-span-2">This job has {job.status === "running" ? "started" : "finished"}, so only its name can change. To search again with different settings, use <b>Search again</b>.</p>}
+          {job.status === "paused" && <p className="text-[12px] text-muted sm:col-span-2">If you change the area or categories, it searches again from the start when you resume. Businesses already in Vendors are skipped.</p>}
+        </> : <p className="text-[12.5px] text-muted sm:col-span-2">This search has {job.status === "running" ? "started" : "finished"}, so only its name can change. To search again with different settings, use <b>Search again</b>.</p>}
       </div>
       <div className="mt-5 flex justify-end gap-2">
         <Button variant="secondary" onClick={onClose}>Cancel</Button>

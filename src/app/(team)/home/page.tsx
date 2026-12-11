@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useState } from "react";
-import { AlertTriangle, Check, ChevronDown, ChevronRight, MessageCircle, Power, Radar, RotateCcw, Send, Sparkles, Square, Target, UserCheck } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, ChevronRight, FileSearch, Hourglass, Power, RotateCcw, Send, Square, Store, ThumbsUp, UserCheck } from "lucide-react";
 import { api, useApi } from "@/lib/client";
 import { ASSISTANT, AssistantChat, ChatMenu, Orb, Typewriter, aiLabel, awakeStore, useAiStatus, useVoice, type Card, type OrbState } from "@/components/assistant";
 import { Button, SURFACE, cx } from "@/components/ui";
@@ -19,14 +19,14 @@ type Briefing = {
 
 // Loading steps of this page (they really happen: the briefing and status requests). The AI line shows the real state.
 const BOOT = [`Starting ${ASSISTANT}`, "Reading today's activity", "Checking the outreach pipeline", "Checking connected services"];
-const STAT_ICONS = [Radar, Target, Send, MessageCircle, Sparkles, UserCheck];
+const STAT_ICONS = [Store, FileSearch, Hourglass, Send, ThumbsUp, UserCheck];
 const STAT_TONES: Tone[] = ["blue", "green", "violet", "amber", "rose", "green"];
 const STEPS: [string, string, string][] = [
   ["Discover", "I search local businesses by area and category. Nothing is sent: they land in Vendors for you to review.", "/discovery"],
   ["Research", "I read each business's public listing and website and write an opportunity report, marking verified vs assumed.", "/leads"],
-  ["Write", "I write a short, honest first message with free sample posters and your demo work (videos, posters, posts, websites).", "/leads"],
+  ["Write", "I write a short, honest first message with free sample posters and your demo work (videos, posters, websites).", "/leads"],
   ["Wait for you", "Nothing is sent until you approve. First emails are capped per day and include an unsubscribe link.", "/leads?status=drafted"],
-  ["Answer replies", "I answer with your real prices, send the details form, stop when asked and flag anything unclear.", "/leads?status=attention"],
+  ["Answer replies", "I answer their questions, send the details form, stop when asked and flag anything unclear.", "/leads?status=attention"],
   ["Collect details", "Vendors share products, prices, offers and contacts. You see them on the vendor and can download them.", "/leads?status=onboarded"],
 ];
 

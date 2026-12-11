@@ -38,7 +38,7 @@ const leadBrief = (l: Lead) => ({
 export const TOOLS: ToolDef[] = [
   define({
     name: "get_status", permission: "view", policy: "read",
-    description: "Current pipeline numbers, what needs attention, discovery jobs and which systems are on. Call this first for any question about progress, status or what to do next.",
+    description: "Current pipeline numbers, what needs attention, business searches and which systems are on. Call this first for any question about progress, status or what to do next.",
     schema: z.object({}), jsonSchema: obj({}),
     run: async (_i, { user }) => {
       const s = await snapshot(wsOf(user));
@@ -78,7 +78,7 @@ export const TOOLS: ToolDef[] = [
   }),
   define({
     name: "start_discovery", permission: "discover",
-    description: `Search for NEW businesses not yet in the pipeline (only when the person asks to find, search or discover more). To show businesses already found, use list_leads. Starts a discovery job that finds businesses of one category in one place and adds them to the pipeline as "new". It never contacts anyone. Typical categories: ${TARGET_CATEGORIES.join(", ")}.`,
+    description: `Search for NEW businesses not yet in the pipeline (only when the person asks to find, search or discover more). To show businesses already found, use list_leads. Starts a business search that finds businesses of one category in one place and adds them to the pipeline as "new". It never contacts anyone. Typical categories: ${TARGET_CATEGORIES.join(", ")}.`,
     schema: z.object({ category: z.string().min(2).max(60), city: z.string().min(2).max(80), state: z.string().max(80).default(""), country: z.string().max(80).default("India"), count: z.number().int().min(1).max(500).default(20) }),
     jsonSchema: obj({ category: { type: "string" }, city: { type: "string" }, state: { type: "string", description: "Empty if unknown" }, country: { type: "string", description: "Default India" }, count: { type: "integer", description: "1 to 500, default 20; use 500 to list all" } }, ["category", "city"]),
     // OpenStreetMap and Gemini's free tier cost nothing; Google Places and Claude web search are billed, so they need a person's approval.
@@ -92,7 +92,7 @@ export const TOOLS: ToolDef[] = [
   }),
   define({
     name: "control_discovery", permission: "discover", policy: "internal",
-    description: "Pause or resume all discovery jobs.",
+    description: "Pause or resume all business searches.",
     schema: z.object({ action: z.enum(["pause", "resume"]) }), jsonSchema: obj({ action: { type: "string", enum: ["pause", "resume"] } }),
     run: async ({ action }, { user }) => {
       const jobs = (await listJobs(wsOf(user))).filter((j) => j.status === (action === "pause" ? "running" : "paused"));

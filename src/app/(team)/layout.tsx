@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { Bot, Clapperboard, Inbox, LayoutGrid, Loader2, LogOut, Menu, Radar, Search, Settings, Users, X } from "lucide-react";
+import { Bot, Images, Inbox, LayoutGrid, Loader2, LogOut, Menu, ScanSearch, Search, Settings, Store, X } from "lucide-react";
 import { RobotHead } from "robot-heads";
 import { ASSISTANT, AssistantDock, dockStore, useAiStatus } from "@/components/assistant";
 import { ToastProvider, cx } from "@/components/ui";
@@ -15,10 +15,10 @@ type Counts = Record<string, number>;
 const NAV = [
   { href: "/overview", label: "Overview", icon: LayoutGrid },
   { href: "/home", label: "Assistant", icon: Bot, tag: "ai" },
-  { href: "/discovery", label: "Discovery", icon: Radar },
-  { href: "/leads", label: "Vendors", icon: Users, count: "all" },
+  { href: "/discovery", label: "Discovery", icon: ScanSearch },
+  { href: "/leads", label: "Vendors", icon: Store, count: "all" },
   { href: "/inbox", label: "Inbox", icon: Inbox, count: "unread", alert: true },
-  { href: "/demos", label: "Demo", icon: Clapperboard },
+  { href: "/demos", label: "Demo", icon: Images },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 const PIPELINE = [

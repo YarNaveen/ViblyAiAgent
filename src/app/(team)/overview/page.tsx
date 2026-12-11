@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { CalendarCheck2, FileSearch, Gauge, MailX, MessageSquareReply, Sparkles, Paperclip } from "lucide-react";
+import { ChartColumn, ScanSearch, FileSearch, Gauge, MailX, MessageSquareReply, Sparkles, Paperclip } from "lucide-react";
 import { RobotHead } from "robot-heads";
 import { useApi } from "@/lib/client";
 import { AssistantChat, type OrbState } from "@/components/assistant";
@@ -52,7 +52,8 @@ export default function OverviewPage() {
             <p className="text-[14px] font-light text-white/90 [text-shadow:0_1px_8px_rgba(30,64,175,0.25)]">Aggregated Client Metrics</p>
             <h1 className="mt-1 text-[44px] font-medium leading-[1.05] tracking-[-0.02em] text-white [text-shadow:0_2px_18px_rgba(30,64,175,0.3)] md:text-[52px]">All Client Data</h1>
           </div>
-          <div className="flex flex-wrap gap-2 text-[12px]">
+          <div className="flex flex-wrap items-center gap-2 text-[12px]">
+            <Link href="/discovery" className="flex h-9 items-center gap-2 rounded-[10px] bg-[#0f1b2d] px-4 text-[13px] font-medium text-white shadow-[0_10px_24px_-12px_rgba(15,27,45,0.6)] transition hover:bg-[#1e2d45]"><ScanSearch className="size-4" />Find businesses</Link>
             <span className="glass-strong rounded-[10px] px-3.5 py-2 text-muted">Sent today: <b className="font-medium text-ink">{d?.sending.sentToday ?? 0}/{d?.sending.limit ?? 0}</b></span>
             <span className="glass-strong rounded-[10px] px-3.5 py-2 text-muted">Systems: <b className="font-medium text-ink">{online}/{d?.systems.length ?? 0}</b></span>
             <span className="glass-strong flex items-center gap-1.5 rounded-[10px] py-2 pl-3.5 pr-2 text-muted">Status: <span className={cx("rounded-[10px] px-2 py-0.5 font-medium", online === d?.systems.length ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700")}>{online === d?.systems.length ? "Live" : "Setup needed"}</span></span>
@@ -190,7 +191,7 @@ function Activity({ d }: { d: Overview }) {
   const peak = Math.max(1, ...d.activity.map((a) => Math.max(a.out, a.in)));
   const total = d.activity.reduce((s, a) => s + a.out + a.in, 0);
   return (
-    <KpiShell icon={<CalendarCheck2 className="size-4" />} title="Outreach Activity" sub="Messages over the last 14 days" href="/leads?status=contacted" tone="green">
+    <KpiShell icon={<ChartColumn className="size-4" />} title="Outreach Activity" sub="Messages over the last 14 days" href="/leads?status=contacted" tone="green">
       <div className="mt-6 flex flex-wrap items-start gap-6">
         <div>
           <p className={cx("text-grad bg-gradient-to-r text-[40px] font-light leading-none", GRADIENTS.green.text)}>{total}</p>

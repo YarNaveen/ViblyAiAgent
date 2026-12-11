@@ -15,7 +15,18 @@ const nextConfig: NextConfig = {
     async rewrites() {
       return [
         { source: "/sample-websites", destination: "/sample-websites/index.html" },
-        { source: "/sample-websites/:site(cafe|fashion|furniture|health-clinic|home-interiors|portfolio|restaurant)", destination: "/sample-websites/:site/index.html" },
+        { source: "/sample-websites/:site(cafe|fashion|furniture|health-clinic|home-interiors|portfolio|restaurant|jewellery|school|fitness)", destination: "/sample-websites/:site/index.html" },
+      ];
+    },
+    // The service worker must never be cached, so a new version reaches everyone on their next visit.
+    async headers() {
+      return [
+        { source: "/sw.js", headers: [
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self'" },
+        ] },
+        { source: "/manifest.webmanifest", headers: [{ key: "Content-Type", value: "application/manifest+json" }] },
       ];
     },
   }),

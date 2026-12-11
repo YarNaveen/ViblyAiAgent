@@ -7,6 +7,7 @@ import { RobotHead } from "robot-heads";
 import { ASSISTANT, AssistantDock, dockStore, useAiStatus } from "@/components/assistant";
 import { ToastProvider, cx } from "@/components/ui";
 import { clearApiCache } from "@/lib/client";
+import { InstallApp, OfflineNotice, PwaSetup } from "@/components/pwa";
 
 type Me = { user: { name: string; email: string } | null; setupNeeded: boolean };
 type Counts = Record<string, number>;
@@ -117,6 +118,7 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
           </div>
 
           <div className="shrink-0 space-y-1.5 border-t border-line/70 pt-2.5">
+            <InstallApp />
             <AskVibly path={path} replies={counts.replied || 0} onPick={() => setMobile(false)} />
             <div className="flex items-center gap-2.5 rounded-[10px] px-1.5 py-1">
               <span className="grid size-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#60a5fa] to-[#1d4ed8] text-[11px] font-semibold text-white">{(me.user.name || me.user.email).slice(0, 2).toUpperCase()}</span>
@@ -128,6 +130,8 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
 
         <main className="min-w-0 px-4 pb-24 pt-4 lg:ml-[248px] lg:px-5 lg:pb-6">{children}</main>
         <AssistantDock />
+        <PwaSetup />
+        <OfflineNotice />
       </div>
     </ToastProvider>
   );

@@ -5,6 +5,7 @@ import { Eye, EyeOff, Loader2, Lock, Mail, UserRound } from "lucide-react";
 import { ApiError, api } from "@/lib/client";
 import { AuthShell, AuthTitle, authButton, authIcon, authInput, authLabel, authLink } from "@/components/auth-shell";
 import type { Mood } from "@/components/friday-stage";
+import { PwaSetup } from "@/components/pwa";
 
 type Mode = "signin" | "signup" | "code" | "forgot" | "setup";
 
@@ -162,6 +163,7 @@ export default function LoginPage() {
   const [eyebrow, title, sub] = TITLE[mode || "signin"];
   return (
     <AuthShell mood={mood} say={say}>
+      <PwaSetup />
       <AuthTitle eyebrow={eyebrow} title={title} sub={sub} />
 
       {!mode ? <div className="grid place-items-center py-16"><Loader2 className="size-6 animate-spin text-[#2563eb]" /></div>

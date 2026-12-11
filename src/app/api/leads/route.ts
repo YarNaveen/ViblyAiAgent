@@ -11,6 +11,7 @@ import { baseUrl, emailConfigured, leadView, queuedCount, sentToday, LEAD_STATUS
 import { normalizePhone, testPhoneRoute } from "@/lib/channels";
 import { whatsappText } from "@/lib/outreach/websites";
 import { canTrack } from "@/lib/outreach/tracking";
+import { inboxConfigured } from "@/lib/inbox";
 
 /** Leads we emailed, and those of them that opened (or clicked) one of our emails. */
 const SENT_EMAIL = "SELECT lead_id FROM lead_messages WHERE direction = 'out' AND status = 'sent' AND channel = 'email'";
@@ -87,7 +88,7 @@ export const GET = authed(async ({ req, user }) => {
     leads, counts,
     config: {
       places: discoverySource() !== "demo", discovery: discoverySource(), email: emailConfigured(), sendingOn, llm: ai.state === "ready", aiReason: ai.message,
-      tracking: canTrack(base), inbound: Boolean(env.inboundSecret || env.resendWebhookSecret), publicUrl: env.publicBaseUrl, company: env.outreachCompany, from: env.outreachFrom, address: env.outreachAddress,
+      tracking: canTrack(base), inbound: inboxConfigured() || Boolean(env.inboundSecret || env.resendWebhookSecret), publicUrl: env.publicBaseUrl, company: env.outreachCompany, from: env.outreachFrom, address: env.outreachAddress,
     },
     sending: { sentToday: sent, limit: env.outreachDailyLimit, waiting, on: sendingOn },
   };

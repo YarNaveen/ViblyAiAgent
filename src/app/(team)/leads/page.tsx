@@ -186,7 +186,7 @@ function Leads() {
                 <Pill ok={cfg.email} on={`Email from ${cfg.from}`} off="No email service: approved emails are held (add RESEND_API_KEY + OUTREACH_FROM)" />
                 <Pill ok={cfg.sendingOn !== false} on="Sending is on" off="Sending is off: approved messages wait (owner turns it on)" />
                 <Pill ok={cfg.llm} on="Claude writes messages" off="Free template messages (Claude needs a key and an AI budget)" />
-                <Pill ok={cfg.inbound} on="Replies arrive automatically" off="Log replies by hand (set INBOUND_EMAIL_SECRET)" />
+                <Pill ok={cfg.inbound} on="Email replies arrive here automatically" off="Email replies: connect the Gmail helper (Settings)" />
                 {cfg.email && !cfg.address && <Pill ok={false} on="" off="Add OUTREACH_ADDRESS (your business address in emails)" />}
               </div>
               <p className="mt-3 text-[12px] text-muted">Sent today {d.data?.sending.sentToday}/{d.data?.sending.limit}{d.data?.sending.waiting ? ` · ${d.data.sending.waiting} queued` : ""}</p>

@@ -7,10 +7,10 @@ const g = globalThis as unknown as { __placeCache?: Map<string, { at: number; pl
 const cache = (g.__placeCache ??= new Map());
 
 /** Server-side suggestions (used when the browser can't reach the place search itself). */
-export async function suggestPlaces(q: string, country = "India"): Promise<Place[]> {
+export async function suggestPlaces(q: string, country = "India", state = ""): Promise<Place[]> {
   const query = cleanQuery(q);
   if (query.length < 2) return [];
-  const key = `${country.toLowerCase()}|${query.toLowerCase()}`;
+  const key = `${country.toLowerCase()}|${state.toLowerCase()}|${query.toLowerCase()}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < 24 * 3600_000) return hit.places;
   const wait = (g.__photonLast ?? 0) + 500 - Date.now();
@@ -20,9 +20,9 @@ export async function suggestPlaces(q: string, country = "India"): Promise<Place
   try {
     const res = await fetch(photonUrl(query, country, process.env.PHOTON_URL || PHOTON), { headers: { "User-Agent": UA, Accept: "application/json" }, signal: AbortSignal.timeout(8000) });
     if (!res.ok) throw new Error(`Place search is busy (${res.status})`);
-    places = parsePhoton(await res.json(), query, country);
+    places = parsePhoton(await res.json(), query, country, state);
   } catch (e) {
-    const local = localPlaces(query, country);
+    const local = localPlaces(query, country, state);
     if (local.length) return local;
     throw e;
   }

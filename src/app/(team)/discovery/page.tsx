@@ -7,6 +7,7 @@ import { api, timeAgo, useApi } from "@/lib/client";
 import { Badge, Button, Field, Input, Modal, PageHeader, Popover, SURFACE, Select, cx, useToast } from "@/components/ui";
 import { StatCard, StatRow } from "@/components/kpi";
 import { localPlaces, parsePhoton, photonUrl, type Place } from "@/lib/places-core";
+import { COUNTRIES, STATES, countryCode } from "@/lib/geo";
 
 type Job = {
   id: string; name: string; location: string; city: string; state: string; country: string; categories: string[]; keywords: string; per_category: number; status: string;
@@ -127,10 +128,10 @@ export default function DiscoveryPage() {
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative flex min-w-[260px] flex-[2] items-center gap-1 rounded-[10px] border border-line bg-slate-50/60 pl-3 focus-within:border-blue-300 focus-within:bg-white">
             <MapPin className="size-4 shrink-0 text-muted" />
-            <PlaceInput value={f.city} country={f.country} onChange={(city) => setF((x) => ({ ...x, city }))} onPick={(p) => setF((x) => ({ ...x, city: p.name, state: p.state || x.state }))}
+            <PlaceInput value={f.city} country={f.country} state={f.state} onChange={(city) => setF((x) => ({ ...x, city }))} onPick={(p) => setF((x) => ({ ...x, city: p.name, state: p.state || x.state }))}
               className="h-9 w-full min-w-0 bg-transparent text-[13px] outline-none" />
-            <input className="h-9 w-28 min-w-0 border-l border-line bg-transparent px-2 text-[13px] outline-none" placeholder="State" value={f.state} onChange={set("state")} />
-            <input className="h-9 w-24 min-w-0 border-l border-line bg-transparent px-2 text-[13px] outline-none" placeholder="Country" value={f.country} onChange={set("country")} />
+            <StatePick country={f.country} value={f.state} onChange={(state) => setF((x) => ({ ...x, state }))} className="h-9 w-36 min-w-0 border-l border-line bg-transparent px-2 text-[13px] outline-none" />
+            <CountryPick value={f.country} onChange={(country) => setF((x) => ({ ...x, country, state: "", city: "" }))} className="h-9 w-36 min-w-0 rounded-r-[10px] border-l border-line bg-transparent px-2 text-[13px] outline-none" />
           </div>
           <div className="flex min-w-[200px] flex-1 items-center gap-2 rounded-[10px] border border-line bg-slate-50/60 px-3 focus-within:border-blue-300 focus-within:bg-white">
             <Search className="size-4 shrink-0 text-muted" />
@@ -173,7 +174,7 @@ export default function DiscoveryPage() {
       {/* Jobs: fills the rest of the screen and scrolls inside */}
       <div className={cx("page-in flex min-h-[320px] flex-1 flex-col overflow-hidden", SURFACE)}>
         <div className="grid grid-cols-[minmax(0,2.2fr)_110px_minmax(0,1.4fr)_150px_auto] items-center gap-4 border-b border-line bg-slate-50/70 px-5 py-2.5 text-[11.5px] font-medium uppercase tracking-wide text-muted max-md:hidden">
-          <span>Job</span><span>Status</span><span>Progress</span><span>Results</span><span className="w-[200px] text-right">Actions</span>
+          <span>Businesses</span><span>Status</span><span>Progress</span><span>Results</span><span className="w-[200px] text-right">Actions</span>
         </div>
         <div className="flex-1 overflow-y-auto">
           {d.data && jobs.length === 0 && (
@@ -282,11 +283,11 @@ function EditJob({ job, categories, onClose, onSaved }: { job: Job; categories: 
         {full ? <>
           <Field label="City / area">
             <div className="relative rounded-[10px] border border-line bg-white px-3 focus-within:border-blue-300">
-              <PlaceInput value={v.city} country={v.country} onChange={(city) => setV((x) => ({ ...x, city }))} onPick={(p) => setV((x) => ({ ...x, city: p.name, state: p.state || x.state }))} className="h-10 w-full bg-transparent text-[14px] outline-none" />
+              <PlaceInput value={v.city} country={v.country} state={v.state} onChange={(city) => setV((x) => ({ ...x, city }))} onPick={(p) => setV((x) => ({ ...x, city: p.name, state: p.state || x.state }))} className="h-10 w-full bg-transparent text-[14px] outline-none" />
             </div>
           </Field>
-          <Field label="State"><Input value={v.state} onChange={set("state")} /></Field>
-          <Field label="Country"><Input value={v.country} onChange={set("country")} /></Field>
+          <Field label="State"><StatePick country={v.country} value={v.state} onChange={(state) => setV((x) => ({ ...x, state }))} className={PICK} /></Field>
+          <Field label="Country"><CountryPick value={v.country} onChange={(country) => setV((x) => ({ ...x, country, state: "" }))} className={PICK} /></Field>
           <Field label="Keywords (optional)"><Input value={v.keywords} onChange={set("keywords")} /></Field>
           <Field label="Website"><Select value={v.website} onChange={set("website")}><option value="any">Any</option><option value="has">Has a website</option><option value="none">No website</option></Select></Field>
           <Field label="Social media"><Select value={v.social} onChange={set("social")}><option value="any">Any</option><option value="has">Has social links</option><option value="none">No social links</option></Select></Field>
@@ -323,21 +324,21 @@ function EditJob({ job, categories, onClose, onSaved }: { job: Job; categories: 
  * Suggestions: the browser asks the free OpenStreetMap place search directly (it allows this, and
  * some hosting servers are blocked by it), then our server, then a built-in list of major cities.
  */
-async function findPlaces(q: string, country: string, signal: AbortSignal): Promise<Place[]> {
+async function findPlaces(q: string, country: string, state: string, signal: AbortSignal): Promise<Place[]> {
   const timeout = () => AbortSignal.any([signal, AbortSignal.timeout(6000)]);
   try {
     const r = await fetch(photonUrl(q, country), { signal: timeout() });
-    if (r.ok) return parsePhoton(await r.json(), q, country);
+    if (r.ok) return parsePhoton(await r.json(), q, country, state);
   } catch (e) {
     if (signal.aborted) throw e;
   }
   try {
-    const r = await fetch(`/api/places?${new URLSearchParams({ q, country })}`, { signal: timeout() });
+    const r = await fetch(`/api/places?${new URLSearchParams({ q, country, state })}`, { signal: timeout() });
     if (r.ok) return ((await r.json()) as { places?: Place[] }).places || [];
   } catch (e) {
     if (signal.aborted) throw e;
   }
-  const local = localPlaces(q, country);
+  const local = localPlaces(q, country, state);
   if (local.length) return local;
   throw new Error("Place search unavailable");
 }
@@ -348,7 +349,7 @@ const KIND_LABEL: Record<Place["kind"], string> = { city: "City", area: "Area", 
  * "City / area" box with suggestions as you type (from OpenStreetMap, in the chosen country).
  * Shows whether the place exists: a green tick when picked, "not found" for names that don't exist.
  */
-function PlaceInput({ value, country, onChange, onPick, className }: { value: string; country: string; onChange: (v: string) => void; onPick: (p: Place) => void; className?: string }) {
+function PlaceInput({ value, country, state: stateName, onChange, onPick, className }: { value: string; country: string; state?: string; onChange: (v: string) => void; onPick: (p: Place) => void; className?: string }) {
   const [places, setPlaces] = useState<Place[]>([]);
   const [state, setState] = useState<"idle" | "loading" | "list" | "none" | "picked" | "error">(value ? "picked" : "idle");
   const [open, setOpen] = useState(false);
@@ -364,7 +365,7 @@ function PlaceInput({ value, country, onChange, onPick, className }: { value: st
     const ctl = new AbortController();
     const t = setTimeout(async () => {
       try {
-        const list = await findPlaces(q, country || "India", ctl.signal);
+        const list = await findPlaces(q, country || "India", stateName || "", ctl.signal);
         setPlaces(list);
         setActive(0);
         // An exact name match counts as found even without picking it from the list.
@@ -374,7 +375,7 @@ function PlaceInput({ value, country, onChange, onPick, className }: { value: st
       }
     }, 300);
     return () => { clearTimeout(t); ctl.abort(); };
-  }, [value, country]);
+  }, [value, country, stateName]);
 
   useEffect(() => {
     const down = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
@@ -407,13 +408,13 @@ function PlaceInput({ value, country, onChange, onPick, className }: { value: st
       </span>
       {open && q.length >= 2 && ["list", "none", "error", "picked"].includes(state) && (state !== "picked" || places.length > 0) && (
         <div className="absolute left-0 top-[calc(100%+6px)] z-40 w-full min-w-[280px] overflow-hidden rounded-[10px] border border-line bg-white shadow-xl">
-          {state === "none" && <p className="flex items-start gap-2 px-3 py-3 text-[13px] text-rose-700"><AlertCircle className="mt-0.5 size-4 shrink-0" /><span>No city or area called <b>“{q}”</b> found in {country || "India"}. Check the spelling, or try a nearby city.</span></p>}
+          {state === "none" && <p className="flex items-start gap-2 px-3 py-3 text-[13px] text-rose-700"><AlertCircle className="mt-0.5 size-4 shrink-0" /><span>No city or area called <b>“{q}”</b> found in {stateName ? `${stateName}, ` : ""}{country || "India"}. Check the spelling, or try a nearby city.</span></p>}
           {state === "error" && <p className="px-3 py-3 text-[13px] text-muted">Couldn&apos;t check places right now. You can still type the name and press Start.</p>}
           {(state === "list" || state === "picked") && <>
             <p className="border-b border-line/70 px-3 py-1.5 text-[11px] font-medium uppercase tracking-wide text-muted">{places.length} place{places.length === 1 ? "" : "s"} found</p>
             <ul id={listId} role="listbox" className="max-h-72 overflow-y-auto py-1">
               {places.map((p, i) => (
-                <li key={p.label} role="option" aria-selected={i === active}>
+                <li key={`${p.name}|${p.label}|${i}`} role="option" aria-selected={i === active}>
                   <button type="button" onMouseEnter={() => setActive(i)} onClick={() => pick(p)}
                     className={cx("flex w-full items-center gap-2.5 px-3 py-2 text-left", i === active ? "bg-blue-50" : "hover:bg-slate-50")}>
                     <MapPin className="size-4 shrink-0 text-blue-600" />
@@ -427,5 +428,34 @@ function PlaceInput({ value, country, onChange, onPick, className }: { value: st
         </div>
       )}
     </div>
+  );
+}
+
+const PICK = "h-10 w-full rounded-[10px] border border-line bg-white px-3 text-[14px] outline-none focus:border-blue-300";
+
+/** Every country (India first). Older jobs saved as "USA" or "UK" still show the right country. */
+function CountryPick({ value, onChange, className }: { value: string; onChange: (v: string) => void; className?: string }) {
+  const code = countryCode(value) || "";
+  const known = COUNTRIES.some((c) => c.code === code);
+  return (
+    <select aria-label="Country" className={className} value={known ? code : value || "IN"}
+      onChange={(e) => onChange(COUNTRIES.find((c) => c.code === e.target.value)?.name || e.target.value)}>
+      {!known && value && <option value={value}>{value}</option>}
+      {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+    </select>
+  );
+}
+
+/** The states of the chosen country as a list; a text box for countries without a list. */
+function StatePick({ country, value, onChange, className }: { country: string; value: string; onChange: (v: string) => void; className?: string }) {
+  const list = STATES[countryCode(country) || ""];
+  if (!list) return <input aria-label="State / region" className={className} placeholder="State / region" value={value} onChange={(e) => onChange(e.target.value)} />;
+  const inList = !value || list.some((s) => s.toLowerCase() === value.toLowerCase());
+  return (
+    <select aria-label="State" className={cx(className, !value && "text-muted")} value={inList ? list.find((s) => s.toLowerCase() === value.toLowerCase()) || "" : value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">All states</option>
+      {!inList && <option value={value}>{value}</option>}
+      {list.map((s) => <option key={s} value={s}>{s}</option>)}
+    </select>
   );
 }

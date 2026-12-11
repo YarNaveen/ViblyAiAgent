@@ -4,24 +4,24 @@
  * directly (some hosting servers are blocked by it); a built-in list of major Indian cities is the
  * last fallback so well-known names always work.
  */
+import { BBOX, countryCode } from "./geo";
+
 export type Place = { name: string; kind: "city" | "area" | "district" | "state"; state: string; district: string; label: string };
 
 export const PHOTON = "https://photon.komoot.io";
 
-/** Country name → ISO code and a box around it (so suggestions come from that country). */
-const COUNTRIES: Record<string, { code: string; bbox?: string }> = {
-  india: { code: "IN", bbox: "68.1,6.5,97.4,35.7" },
-  "united states": { code: "US" }, usa: { code: "US" }, "united kingdom": { code: "GB" }, uk: { code: "GB" },
-  "united arab emirates": { code: "AE" }, uae: { code: "AE" }, canada: { code: "CA" }, australia: { code: "AU" },
-  singapore: { code: "SG" }, nepal: { code: "NP" }, "sri lanka": { code: "LK" }, bangladesh: { code: "BD" },
+const countryOf = (country: string) => {
+  const code = countryCode(country || "India");
+  return code ? { code, bbox: BBOX[code] } : undefined;
 };
-const countryOf = (country: string) => COUNTRIES[(country || "India").trim().toLowerCase()];
 
 export const cleanQuery = (q: string) => q.trim().replace(/\s+/g, " ").slice(0, 80);
 
 export function photonUrl(q: string, country = "India", base = PHOTON) {
-  const params = new URLSearchParams({ q: cleanQuery(q), limit: "15", lang: "en" });
+  const params = new URLSearchParams({ q: cleanQuery(q), limit: "25", lang: "en" });
   for (const l of ["city", "locality", "district", "county", "state"]) params.append("layer", l);
+  // Without a box around the country, ask for more results so filtering by country leaves enough.
+  if (!countryOf(country)?.bbox) params.set("limit", "40");
   const c = countryOf(country);
   if (c?.bbox) params.set("bbox", c.bbox);
   return `${base.replace(/\/$/, "")}/api/?${params}`;
@@ -36,22 +36,28 @@ function sortFor(q: string, places: Place[]) {
   return places.sort((a, b) => Number(!a.name.toLowerCase().startsWith(lq)) - Number(!b.name.toLowerCase().startsWith(lq)) || ORDER[a.kind] - ORDER[b.kind]);
 }
 
-export function parsePhoton(data: { features?: Feature[] }, q: string, country = "India"): Place[] {
+export function parsePhoton(data: { features?: Feature[] }, q: string, country = "India", state = ""): Place[] {
   const c = countryOf(country);
   const seen = new Set<string>();
   const places: Place[] = [];
   for (const { properties: p } of data.features || []) {
     if (!p.name || (c && p.countrycode && p.countrycode !== c.code)) continue;
     if (/[^\p{Script=Latin}\d\s.,'()&-]/u.test(p.name)) continue; // only names written in English letters
+    // "Kukatpally mandal" and "Kukatpally" are the same place to a user.
+    const name = p.name.replace(/\s+(mandal|tehsil|taluka|taluk)$/i, "").trim();
     const kind = KIND[p.type || ""] || "area";
     const state = p.state || "";
     const district = (p.county || p.city || "").replace(/ mandal$/i, "");
-    const k = `${p.name}|${state}`.toLowerCase();
+    const k = `${name}|${state}`.toLowerCase();
     if (seen.has(k)) continue;
     seen.add(k);
-    places.push({ name: p.name, kind, state, district, label: [kind === "state" ? "" : district !== p.name ? district : "", kind === "state" ? country : state].filter(Boolean).join(", ") });
+    places.push({ name, kind, state, district, label: [kind === "state" ? "" : district !== name ? district : "", kind === "state" ? country : state].filter(Boolean).join(", ") });
   }
-  return sortFor(q, places).slice(0, 8);
+  const sorted = sortFor(q, places);
+  // With a state chosen, its places come first.
+  const st = state.trim().toLowerCase();
+  if (st) sorted.sort((a, b) => Number(a.state.toLowerCase() !== st) - Number(b.state.toLowerCase() !== st));
+  return sorted.slice(0, 8);
 }
 
 /** Major Indian cities, used when the online search can't be reached. [city, state] */
@@ -71,10 +77,10 @@ const CITIES: [string, string][] = [
 ];
 
 /** Built-in fallback: major Indian cities whose name starts with (or contains) what was typed. */
-export function localPlaces(q: string, country = "India"): Place[] {
+export function localPlaces(q: string, country = "India", state = ""): Place[] {
   if (countryOf(country)?.code !== "IN") return [];
   const lq = cleanQuery(q).toLowerCase();
   if (lq.length < 2) return [];
-  const list = CITIES.filter(([n]) => n.toLowerCase().includes(lq)).map(([name, state]): Place => ({ name, kind: "city", state, district: "", label: state }));
+  const list = CITIES.filter(([n, st]) => n.toLowerCase().includes(lq) && (!state || st.toLowerCase() === state.toLowerCase())).map(([name, state]): Place => ({ name, kind: "city", state, district: "", label: state }));
   return sortFor(lq, list).slice(0, 8);
 }

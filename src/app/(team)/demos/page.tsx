@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
-import { Clapperboard, ExternalLink, Globe, Image as ImageIcon, LayoutGrid, Megaphone, Trash2, Upload, Video } from "lucide-react";
+import { Clapperboard, ExternalLink, Globe, Image as ImageIcon, LayoutGrid, Trash2, Upload, Video } from "lucide-react";
 import { api, useApi } from "@/lib/client";
 import { Button, Field, Input, PageHeader, Popover, SURFACE, Select, cx, useToast } from "@/components/ui";
 import { GRADIENTS, StatCard, StatRow, type Tone } from "@/components/kpi";
@@ -9,16 +9,15 @@ const INDUSTRY_TONE: Record<string, Tone> = { jewellery: "amber", restaurant: "r
 
 type ResourceId = "video" | "poster" | "post" | "website";
 type Media = { id: string; title: string; industry: string; kind: "video" | "image" | "link"; resource: ResourceId; url: string; size: number; created_at: string };
-type Data = { media: Media[]; industries: { id: string; label: string }[] };
+type Data = { media: Media[]; industries: { id: string; label: string }[]; canEdit?: boolean };
 
 const RESOURCE: { id: ResourceId; label: string; plural: string; hint: string; accept: string }[] = [
   { id: "video", label: "Video", plural: "Videos", hint: "MP4 or WebM · up to 200 MB", accept: "video/mp4,video/webm" },
   { id: "poster", label: "Poster", plural: "Posters", hint: "JPG, PNG or WebP · up to 200 MB", accept: "image/jpeg,image/png,image/webp" },
-  { id: "post", label: "Social post", plural: "Social posts", hint: "JPG, PNG or WebP (or a short MP4)", accept: "image/jpeg,image/png,image/webp,video/mp4" },
   { id: "website", label: "Website", plural: "Websites", hint: "A live website you built", accept: "" },
 ];
 
-/** Demo resources (videos, posters, social posts, websites) shown to vendors on their sample page, matched by business type. */
+/** Demo resources (videos, posters, websites) shown to vendors on their sample page, matched by business type. */
 export default function DemosPage() {
   const toast = useToast();
   const d = useApi<Data>("/api/media");
@@ -69,15 +68,15 @@ export default function DemosPage() {
   };
   const label = (id: string) => d.data?.industries.find((i) => i.id === id)?.label || id;
 
-  const media = d.data?.media || [];
+  const media = (d.data?.media || []).filter((m) => RESOURCE.some((r) => r.id === m.resource));
   const shown = show === "all" ? media : media.filter((m) => m.resource === show);
   const count = (r: ResourceId) => media.filter((m) => m.resource === r).length;
   const kind = RESOURCE.find((r) => r.id === resource)!;
 
   return (
     <div className="flex flex-col gap-4 lg:h-[calc(100vh-32px)]">
-      <PageHeader title="Demo" subtitle="Your best work: videos, posters, social posts and websites. Each vendor's sample page shows up to 6, matched to their type of business." icon={<Clapperboard className="size-5" />}
-        actions={<>
+      <PageHeader title="Demo" subtitle="Your best work: videos, posters and websites. Each vendor's sample page shows up to 6, matched to their type of business." icon={<Clapperboard className="size-5" />}
+        actions={d.data?.canEdit !== false && <>
           <Popover width={380} open={adding} onOpenChange={setAdding} trigger={() => <Button variant="dark" icon={<Upload className="size-4" />}>Add demo</Button>}>
             <form onSubmit={(e) => void upload(e)} className="space-y-3">
               <p className="text-[13px] font-medium">Add a demo</p>
@@ -111,7 +110,6 @@ export default function DemosPage() {
       <StatRow>
         <StatCard icon={<Video />} label="Videos" value={count("video")} tone="blue" sub="reels, promos" />
         <StatCard icon={<ImageIcon />} label="Posters" value={count("poster")} tone="violet" sub="offers, festivals" />
-        <StatCard icon={<Megaphone />} label="Social posts" value={count("post")} tone="rose" sub="Instagram, WhatsApp" />
         <StatCard icon={<Globe />} label="Websites" value={count("website")} tone="green" sub="live sites we built" />
       </StatRow>
 
@@ -126,8 +124,8 @@ export default function DemosPage() {
       <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-2 pt-1">
         {d.data && media.length === 0 && (
           <div className="grid h-full min-h-[300px] place-items-center rounded-[10px] border-2 border-dashed border-line bg-white/70 text-center">
-            <div><Clapperboard className="mx-auto size-8 text-muted/50" /><p className="mt-2 font-medium">No demos yet</p><p className="max-w-sm text-[13px] text-muted">Add your best work: a few videos, posters, social posts and websites. Use work you made and have the right to show.</p>
-              <Button variant="dark" className="mt-3" icon={<Upload className="size-4" />} onClick={() => setAdding(true)}>Upload the first one</Button></div>
+            <div><Clapperboard className="mx-auto size-8 text-muted/50" /><p className="mt-2 font-medium">No demos yet</p><p className="max-w-sm text-[13px] text-muted">Add your best work: a few videos, posters and websites. Use work you made and have the right to show.</p>
+              {d.data.canEdit !== false ? <Button variant="dark" className="mt-3" icon={<Upload className="size-4" />} onClick={() => setAdding(true)}>Upload the first one</Button> : <p className="mt-3 text-[12.5px] text-muted">The owner or an admin adds demos here.</p>}</div>
           </div>
         )}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
@@ -148,7 +146,7 @@ export default function DemosPage() {
                   <img src={m.url} alt={m.title} className="aspect-[4/5] w-full object-cover" />
                 )}
                 <span className="absolute left-2 top-2 rounded-[10px] bg-black/55 px-2 py-0.5 text-[10.5px] font-medium uppercase text-white backdrop-blur">{RESOURCE.find((r) => r.id === m.resource)?.label || m.kind}</span>
-                <button onClick={() => void remove(m.id)} className="absolute right-2 top-2 grid size-7 place-items-center rounded-full bg-white/90 text-muted opacity-0 shadow transition hover:text-red-600 group-hover:opacity-100 [@media(hover:none)]:opacity-100" aria-label="Delete"><Trash2 className="size-3.5" /></button>
+                {d.data?.canEdit !== false && <button onClick={() => void remove(m.id)} className="absolute right-2 top-2 grid size-7 place-items-center rounded-full bg-white/90 text-muted opacity-0 shadow transition hover:text-red-600 group-hover:opacity-100 [@media(hover:none)]:opacity-100" aria-label="Delete"><Trash2 className="size-3.5" /></button>}
               </div>
               <div className="px-3 py-2.5">
                 <p className="truncate text-[13px] font-medium">{m.title}</p>

@@ -1,3 +1,4 @@
+import { tomtomGeocode } from "./tomtom";
 import crypto from "node:crypto";
 import { env } from "../config";
 import { recordCost } from "../costs";
@@ -221,17 +222,37 @@ async function politeFetch(url: string, init?: RequestInit) {
   return res;
 }
 
+const geoCache = new Map<string, { at: number; bbox: string; label: string }>();
+
+/**
+ * The search box for a place: TomTom's free geocoding first (works from any server), then
+ * OpenStreetMap's. Results are remembered for a day.
+ */
 async function geocode(place: string) {
-  const res = await politeFetch(`${env.nominatimUrl}/search?${new URLSearchParams({ q: place, format: "jsonv2", limit: "1" })}`);
-  if (!res.ok) throw new Error(`OpenStreetMap could not look up "${place}" (${res.status})`);
-  const [hit] = (await res.json()) as { boundingbox?: string[]; display_name?: string }[];
-  if (!hit?.boundingbox) throw new Error(`OpenStreetMap doesn't know the place "${place}". Try a nearby city name.`);
-  let [s, n, w, e] = hit.boundingbox.map(Number);
+  const ck = place.trim().toLowerCase();
+  const hit0 = geoCache.get(ck);
+  if (hit0 && Date.now() - hit0.at < 24 * 3600_000) return { bbox: hit0.bbox, label: hit0.label };
+  let found: { s: number; n: number; w: number; e: number; label: string } | null = null;
+  const tt = await tomtomGeocode(place).catch(() => null);
+  if (tt) {
+    const [s, w, n, e] = tt.bbox.split(",").map(Number);
+    found = { s, n, w, e, label: tt.label };
+  } else {
+    const res = await politeFetch(`${env.nominatimUrl}/search?${new URLSearchParams({ q: place, format: "jsonv2", limit: "1" })}`).catch(() => null);
+    if (!res?.ok) throw new Error(`The free map service couldn't look up "${place}" right now. Please try again in a few minutes.`);
+    const [hit] = (await res.json()) as { boundingbox?: string[]; display_name?: string }[];
+    if (!hit?.boundingbox) throw new Error(`The map doesn't know the place "${place}". Pick a place from the suggestions, or try a nearby city.`);
+    const [s, n, w, e] = hit.boundingbox.map(Number);
+    found = { s, n, w, e, label: hit.display_name || place };
+  }
+  let { s, n, w, e } = found;
   // Very large areas (a whole state or country) would return too much: focus on the centre.
   const maxSpan = 0.6;
   if (n - s > maxSpan) { const c = (n + s) / 2; s = c - maxSpan / 2; n = c + maxSpan / 2; }
   if (e - w > maxSpan) { const c = (e + w) / 2; w = c - maxSpan / 2; e = c + maxSpan / 2; }
-  return { bbox: `${s},${w},${n},${e}`, label: hit.display_name || place };
+  const out = { bbox: `${s},${w},${n},${e}`, label: found.label };
+  geoCache.set(ck, { at: Date.now(), ...out });
+  return out;
 }
 
 function osmFilters(category: string) {

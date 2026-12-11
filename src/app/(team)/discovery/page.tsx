@@ -87,7 +87,7 @@ export default function DiscoveryPage() {
     });
     setCats(j.categories);
     window.scrollTo({ top: 0, behavior: "smooth" });
-    toast("Search copied to the bar above. Change anything, then press Start.", "info");
+    toast("Search copied to the bar above. Change anything, then press Search.", "info");
   };
   const remove = async (j: Job) => {
     setBusy(j.id + "delete");
@@ -130,8 +130,8 @@ export default function DiscoveryPage() {
             <MapPin className="size-4 shrink-0 text-muted" />
             <PlaceInput value={f.city} country={f.country} state={f.state} onChange={(city) => setF((x) => ({ ...x, city }))} onPick={(p) => setF((x) => ({ ...x, city: p.name, state: p.state || x.state }))}
               className="h-9 w-full min-w-0 bg-transparent text-[13px] outline-none" />
-            <StatePick country={f.country} value={f.state} onChange={(state) => setF((x) => ({ ...x, state }))} className="h-9 w-36 min-w-0 border-l border-line bg-transparent px-2 text-[13px] outline-none" />
-            <CountryPick value={f.country} onChange={(country) => setF((x) => ({ ...x, country, state: "", city: "" }))} className="h-9 w-36 min-w-0 rounded-r-[10px] border-l border-line bg-transparent px-2 text-[13px] outline-none" />
+            <StatePick plain country={f.country} value={f.state} onChange={(state) => setF((x) => ({ ...x, state }))} className="h-9 w-44 min-w-0 border-l border-line bg-transparent px-2.5 text-[13px]" />
+            <CountryPick plain value={f.country} onChange={(country) => setF((x) => ({ ...x, country, state: "", city: "" }))} className="h-9 w-40 min-w-0 rounded-r-[10px] border-l border-line bg-transparent px-2.5 text-[13px]" />
           </div>
           <div className="flex min-w-[200px] flex-1 items-center gap-2 rounded-[10px] border border-line bg-slate-50/60 px-3 focus-within:border-blue-300 focus-within:bg-white">
             <Search className="size-4 shrink-0 text-muted" />
@@ -154,7 +154,7 @@ export default function DiscoveryPage() {
             <button type="button" onClick={() => setF({ ...EMPTY, city: f.city, state: f.state, country: f.country, keywords: f.keywords })} className="mt-3 text-[12px] text-muted hover:text-ink">Reset filters</button>
           </Popover>
           <Button variant="secondary" loading={busy === "save"} onClick={() => void create(false)}>Save draft</Button>
-          <Button variant="dark" loading={busy === "start"} icon={<Play className="size-4" />} onClick={() => void create(true)}>Start</Button>
+          <Button variant="dark" loading={busy === "start"} icon={<Play className="size-4" />} onClick={() => void create(true)}>Search</Button>
         </div>
         {/* Categories: one scrolling row */}
         <div className="no-scrollbar fade-x mt-2.5 flex items-center gap-1.5 overflow-x-auto">
@@ -174,12 +174,12 @@ export default function DiscoveryPage() {
       {/* Jobs: fills the rest of the screen and scrolls inside */}
       <div className={cx("page-in flex min-h-[320px] flex-1 flex-col overflow-hidden", SURFACE)}>
         <div className="grid grid-cols-[minmax(0,2.2fr)_110px_minmax(0,1.4fr)_150px_auto] items-center gap-4 border-b border-line bg-slate-50/70 px-5 py-2.5 text-[11.5px] font-medium uppercase tracking-wide text-muted max-md:hidden">
-          <span>Businesses</span><span>Status</span><span>Progress</span><span>Results</span><span className="w-[200px] text-right">Actions</span>
+          <span>Businesses</span><span>Status</span><span>Progress</span><span>Results</span><span className="w-[252px] text-right">Actions</span>
         </div>
         <div className="flex-1 overflow-y-auto">
           {d.data && jobs.length === 0 && (
             <div className="grid h-full place-items-center p-10 text-center">
-              <div><Radar className="mx-auto size-8 text-muted/50" /><p className="mt-2 font-medium">No discovery jobs yet</p><p className="text-[13px] text-muted">Type an area above, pick categories and press Start.</p></div>
+              <div><Radar className="mx-auto size-8 text-muted/50" /><p className="mt-2 font-medium">No discovery jobs yet</p><p className="text-[13px] text-muted">Type an area above, pick categories and press Search.</p></div>
             </div>
           )}
           {jobs.map((j) => {
@@ -213,8 +213,8 @@ export default function DiscoveryPage() {
                   <span><b className="text-grad bg-gradient-to-r from-violet-600 to-fuchsia-400 text-[15px] font-semibold">{j.found}</b> found</span>
                   <span><b className="text-grad bg-gradient-to-r from-emerald-500 to-teal-400 text-[15px] font-semibold">{j.added}</b> added</span>
                 </div>
-                <div className="flex w-full flex-wrap justify-end gap-1.5 md:w-[200px]" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-                  {["draft", "paused", "failed"].includes(j.status) && <Button size="sm" variant="dark" loading={busy === j.id + (j.status === "draft" ? "start" : "resume")} icon={<Play className="size-3.5" />} onClick={() => void act(j.id, j.status === "draft" ? "start" : "resume")}>{j.status === "draft" ? "Start" : "Resume"}</Button>}
+                <div className="flex w-full flex-wrap justify-end gap-1.5 md:w-[252px]" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                  {["draft", "paused", "failed"].includes(j.status) && <Button size="sm" variant="dark" loading={busy === j.id + (j.status === "draft" ? "start" : "resume")} icon={<Play className="size-3.5" />} onClick={() => void act(j.id, j.status === "draft" ? "start" : "resume")}>{j.status === "draft" ? "Search" : "Resume"}</Button>}
                   {j.status === "running" && <Button size="sm" variant="secondary" loading={busy === j.id + "pause"} icon={<Pause className="size-3.5" />} onClick={() => void act(j.id, "pause")}>Pause</Button>}
                   {j.added > 0 && <Link href={`/leads?job=${j.id}`} title={`Review the ${j.added} businesses it found`} className={ICON} aria-label="Review businesses"><ListChecks className="size-4" /></Link>}
                   <button type="button" title="Edit job" onClick={() => setEdit(j)} className={ICON} aria-label="Edit job"><Pencil className="size-4" /></button>
@@ -409,7 +409,7 @@ function PlaceInput({ value, country, state: stateName, onChange, onPick, classN
       {open && q.length >= 2 && ["list", "none", "error", "picked"].includes(state) && (state !== "picked" || places.length > 0) && (
         <div className="absolute left-0 top-[calc(100%+6px)] z-40 w-full min-w-[280px] overflow-hidden rounded-[10px] border border-line bg-white shadow-xl">
           {state === "none" && <p className="flex items-start gap-2 px-3 py-3 text-[13px] text-rose-700"><AlertCircle className="mt-0.5 size-4 shrink-0" /><span>No city or area called <b>“{q}”</b> found in {stateName ? `${stateName}, ` : ""}{country || "India"}. Check the spelling, or try a nearby city.</span></p>}
-          {state === "error" && <p className="px-3 py-3 text-[13px] text-muted">Couldn&apos;t check places right now. You can still type the name and press Start.</p>}
+          {state === "error" && <p className="px-3 py-3 text-[13px] text-muted">Couldn&apos;t check places right now. You can still type the name and press Search.</p>}
           {(state === "list" || state === "picked") && <>
             <p className="border-b border-line/70 px-3 py-1.5 text-[11px] font-medium uppercase tracking-wide text-muted">{places.length} place{places.length === 1 ? "" : "s"} found</p>
             <ul id={listId} role="listbox" className="max-h-72 overflow-y-auto py-1">
@@ -431,31 +431,31 @@ function PlaceInput({ value, country, state: stateName, onChange, onPick, classN
   );
 }
 
-const PICK = "h-10 w-full rounded-[10px] border border-line bg-white px-3 text-[14px] outline-none focus:border-blue-300";
+const PICK = "h-10 text-[14px]";
 
 /** Every country (India first). Older jobs saved as "USA" or "UK" still show the right country. */
-function CountryPick({ value, onChange, className }: { value: string; onChange: (v: string) => void; className?: string }) {
+function CountryPick({ value, onChange, className, plain }: { value: string; onChange: (v: string) => void; className?: string; plain?: boolean }) {
   const code = countryCode(value) || "";
   const known = COUNTRIES.some((c) => c.code === code);
   return (
-    <select aria-label="Country" className={className} value={known ? code : value || "IN"}
+    <Select plain={plain} aria-label="Country" searchPlaceholder="Search countries…" className={className} value={known ? code : value || "IN"}
       onChange={(e) => onChange(COUNTRIES.find((c) => c.code === e.target.value)?.name || e.target.value)}>
       {!known && value && <option value={value}>{value}</option>}
       {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
-    </select>
+    </Select>
   );
 }
 
 /** The states of the chosen country as a list; a text box for countries without a list. */
-function StatePick({ country, value, onChange, className }: { country: string; value: string; onChange: (v: string) => void; className?: string }) {
+function StatePick({ country, value, onChange, className, plain }: { country: string; value: string; onChange: (v: string) => void; className?: string; plain?: boolean }) {
   const list = STATES[countryCode(country) || ""];
   if (!list) return <input aria-label="State / region" className={className} placeholder="State / region" value={value} onChange={(e) => onChange(e.target.value)} />;
   const inList = !value || list.some((s) => s.toLowerCase() === value.toLowerCase());
   return (
-    <select aria-label="State" className={cx(className, !value && "text-muted")} value={inList ? list.find((s) => s.toLowerCase() === value.toLowerCase()) || "" : value} onChange={(e) => onChange(e.target.value)}>
+    <Select plain={plain} aria-label="State" searchPlaceholder="Search states…" className={className} value={inList ? list.find((s) => s.toLowerCase() === value.toLowerCase()) || "" : value} onChange={(e) => onChange(e.target.value)}>
       <option value="">All states</option>
       {!inList && <option value={value}>{value}</option>}
       {list.map((s) => <option key={s} value={s}>{s}</option>)}
-    </select>
+    </Select>
   );
 }

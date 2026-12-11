@@ -57,6 +57,26 @@ async function tomtomAll(query: string, category: string, bbox: string): Promise
   return out;
 }
 
+/**
+ * The box around a place name ("Kondapur, Telangana, India") from TomTom's free geocoding, as
+ * "s,w,n,e". Used before OpenStreetMap's lookup, which some hosting servers can't reach.
+ */
+export async function tomtomGeocode(place: string): Promise<{ bbox: string; label: string } | null> {
+  if (!tomtomConfigured()) return null;
+  const params = new URLSearchParams({ key: key(), limit: "1", language: "en-GB" });
+  const res = await fetch(`https://api.tomtom.com/search/2/geocode/${encodeURIComponent(place)}.json?${params}`, { signal: AbortSignal.timeout(15_000) });
+  if (!res.ok) return null;
+  type Pt = { lat: number; lon: number };
+  const json = (await res.json()) as { results?: { address?: { freeformAddress?: string }; boundingBox?: { topLeftPoint: Pt; btmRightPoint: Pt }; viewport?: { topLeftPoint: Pt; btmRightPoint: Pt } }[] };
+  const r = json.results?.[0];
+  const box = r?.boundingBox || r?.viewport;
+  if (!box) return null;
+  const s = Math.min(box.topLeftPoint.lat, box.btmRightPoint.lat), n = Math.max(box.topLeftPoint.lat, box.btmRightPoint.lat);
+  const w = Math.min(box.topLeftPoint.lon, box.btmRightPoint.lon), e = Math.max(box.topLeftPoint.lon, box.btmRightPoint.lon);
+  if (![s, n, w, e].every(Number.isFinite)) return null;
+  return { bbox: `${s},${w},${n},${e}`, label: r?.address?.freeformAddress || place };
+}
+
 /** One page of TomTom places. `more` says whether further pages exist. */
 export async function tomtomPage(query: string, category: string, bbox: string, offset: number, size: number) {
   const { items } = await tomtomAll(query, category, bbox);

@@ -3,6 +3,7 @@ import { use, useState } from "react";
 import { ArrowLeft, ArrowUpRight, Check, Loader2, Plus, X } from "lucide-react";
 import { api, useApi } from "@/lib/client";
 import { INDUSTRIES } from "@/lib/playbooks";
+import { Select } from "@/components/select";
 
 type PublicLead = { lead: { name: string; category: string; industry: string; area: string; address: string; phone: string; email: string; status: string; demo: boolean }; company: string };
 type Product = { name: string; price: string; description: string };
@@ -79,13 +80,13 @@ function DetailsForm({ token, lead: l, company }: { token: string; lead: PublicL
             <>
               <L t="Business name"><input className={inputCls} required value={f.businessName} onChange={set("businessName")} /></L>
               <L t="Type of business">
-                <select className={inputCls} value={f.industry} onChange={set("industry")}>{INDUSTRIES.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}</select>
+                <Select value={f.industry} onChange={set("industry")} className="h-10">{INDUSTRIES.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}</Select>
               </L>
               <L t="Describe your business in a few lines"><textarea className={`${inputCls} h-28 py-3`} required value={f.description} onChange={set("description")} placeholder="e.g. Family-run sweet shop since 1998, famous for ghee mysore pak and fresh snacks." /></L>
               <div className="grid gap-4 sm:grid-cols-2">
                 <L t="Area / city"><input className={inputCls} required value={f.location} onChange={set("location")} /></L>
                 <L t="Language for your posters">
-                  <select className={inputCls} value={f.language} onChange={set("language")}>{["English", "Telugu", "Hindi", "Tamil", "Kannada", "Malayalam", "Marathi", "Bengali"].map((x) => <option key={x}>{x}</option>)}</select>
+                  <Select value={f.language} onChange={set("language")} className="h-10">{["English", "Telugu", "Hindi", "Tamil", "Kannada", "Malayalam", "Marathi", "Bengali"].map((x) => <option key={x}>{x}</option>)}</Select>
                 </L>
               </div>
               <L t="Full address"><input className={inputCls} value={f.address} onChange={set("address")} /></L>

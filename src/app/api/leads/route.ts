@@ -90,6 +90,6 @@ export const GET = authed(async ({ req, user }) => {
       places: discoverySource() !== "demo", discovery: discoverySource(), email: emailConfigured(), sendingOn, llm: ai.state === "ready", aiReason: ai.message,
       tracking: canTrack(base), inbound: inboxConfigured() || Boolean(env.inboundSecret || env.resendWebhookSecret), publicUrl: env.publicBaseUrl, company: env.outreachCompany, from: env.outreachFrom, address: env.outreachAddress,
     },
-    sending: { sentToday: sent, limit: env.outreachDailyLimit, waiting, on: sendingOn },
+    sending: { sentToday: sent, limit: ws === "main" ? env.outreachDailyLimit : Math.min(env.workspaceDailyLimit, env.outreachDailyLimit), waiting, on: sendingOn },
   };
 });

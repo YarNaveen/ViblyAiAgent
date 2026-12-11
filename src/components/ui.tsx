@@ -1,7 +1,7 @@
 "use client";
 import clsx from "clsx";
 import { Loader2, X } from "lucide-react";
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
 
 export const cx = clsx;
 
@@ -50,7 +50,8 @@ export function Field({ label, hint, children, className }: { label: string; hin
 const inputCls = "w-full rounded-[10px] border border-line bg-white px-3 py-1.5 text-sm text-ink outline-none transition placeholder:text-muted/60 hover:border-zinc-300 focus:border-brand focus:ring-4 focus:ring-brand/10";
 export const Input = ({ className, ...p }: InputHTMLAttributes<HTMLInputElement>) => <input {...p} className={cx(inputCls, "h-9", className)} />;
 export const Textarea = ({ className, ...p }: TextareaHTMLAttributes<HTMLTextAreaElement>) => <textarea {...p} className={cx(inputCls, "min-h-[88px] resize-y", className)} />;
-export const Select = ({ className, children, ...p }: SelectHTMLAttributes<HTMLSelectElement>) => <select {...p} className={cx(inputCls, "h-9", className)}>{children}</select>;
+/** Dropdown in the app's own style (short, searchable, keyboard-friendly); same props as <select>. */
+export { Select } from "./select";
 
 export function Badge({ children, tone = "gray", className }: { children: ReactNode; tone?: "gray" | "pink" | "green" | "amber" | "red" | "blue" | "violet"; className?: string }) {
   const tones = {
@@ -96,8 +97,9 @@ export function Popover({ trigger, children, align = "right", width = 320, open,
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!isOpen) return;
-    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) set(false); };
-    const key = (e: KeyboardEvent) => e.key === "Escape" && set(false);
+    // A dropdown opened from inside the popover draws its list elsewhere on the page: clicks there count as inside.
+    const down = (e: MouseEvent) => { const t = e.target as Element; if (!ref.current?.contains(t) && !t.closest?.("[data-select-panel]")) set(false); };
+    const key = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector("[data-select-panel]") && set(false);
     window.addEventListener("mousedown", down);
     window.addEventListener("keydown", key);
     return () => { window.removeEventListener("mousedown", down); window.removeEventListener("keydown", key); };
@@ -128,7 +130,7 @@ export function Empty({ icon, title, text, action }: { icon?: ReactNode; title: 
 export function Modal({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean }) {
   useEffect(() => {
     if (!open) return;
-    const h = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const h = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector("[data-select-panel]") && onClose();
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
   }, [open, onClose]);

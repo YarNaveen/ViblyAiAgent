@@ -231,11 +231,11 @@ function Leads() {
           ))}
         </div>
         {/* Stages you rarely need: a list at the end of the tabs */}
-        <select aria-label="More stages" value={MORE_TABS.includes(tab) ? tab : ""} onChange={(e) => { if (e.target.value) { setTab(e.target.value); setSel(new Set()); setOpen(null); } }}
-          className={cx("shrink-0 cursor-pointer rounded-[10px] border-0 py-1.5 pl-3 pr-7 text-[12.5px] outline-none transition", MORE_TABS.includes(tab) ? "w-auto bg-[#0f1b2d] text-white" : "w-[86px] bg-transparent text-ink/65 hover:bg-slate-100")}>
+        <Select plain aria-label="More stages" value={MORE_TABS.includes(tab) ? tab : ""} onChange={(e) => { if (e.target.value) { setTab(e.target.value); setSel(new Set()); setOpen(null); } }}
+          className={cx("shrink-0 cursor-pointer rounded-[10px] py-1.5 pl-3 pr-2 text-[12.5px]", MORE_TABS.includes(tab) ? "w-auto bg-[#0f1b2d] text-white" : "w-[86px] bg-transparent text-ink/65 hover:bg-slate-100")}>
           <option value="" disabled>More…</option>
           {TABS.filter((t) => MORE_TABS.includes(t.id)).map((t) => <option key={t.id} value={t.id} className="text-ink">{t.label} ({counts[t.id] ?? 0})</option>)}
-        </select>
+        </Select>
         {job && <Link href="/leads" className="flex shrink-0 items-center gap-1 rounded-[10px] bg-blue-50 px-3 py-1.5 text-[12px] text-blue-700"><Radar className="size-3.5" />One discovery job<X className="size-3.5" /></Link>}
         <div className="flex h-9 w-full items-center gap-2 rounded-[10px] bg-slate-100/80 px-3 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-200 sm:w-60">
           <Search className="size-4 text-muted" />

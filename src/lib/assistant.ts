@@ -74,7 +74,7 @@ export async function snapshot(ws = "main") {
     demos: v(X, "demos"), sentToday: sent, approvals: v(X, "approvals"), queued,
     reached: v(L, "reached"), answered: v(L, "answered"), withEmail: v(L, "with_email"), lost: v(L, "lost"),
     aiReplies: v(M, "ai_replies"), outSent: v(M, "out_sent"), received: v(M, "received"),
-    dailyLimit: env.outreachDailyLimit,
+    dailyLimit: ws === "main" ? env.outreachDailyLimit : Math.min(env.workspaceDailyLimit, env.outreachDailyLimit),
     jobsRunning: jobs.filter((j) => j.status === "running"),
     jobsPaused: jobs.filter((j) => j.status === "paused"),
     jobsFailed: jobs.filter((j) => j.status === "failed"),

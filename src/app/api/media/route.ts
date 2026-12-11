@@ -1,10 +1,15 @@
 import { authed, HttpError } from "@/lib/api";
+import { can } from "@/lib/rbac";
 import { all, audit } from "@/lib/db";
 import { MAX_MEDIA_BYTES, MEDIA_TYPES, RESOURCES, mediaView, saveLink, saveMedia, sniffMime, type DemoMedia, type Resource } from "@/lib/media";
 import { safeUrl } from "@/lib/web";
 import { INDUSTRIES } from "@/lib/playbooks";
 
-export const GET = authed(async () => ({ media: (await all<DemoMedia>("SELECT * FROM demo_media ORDER BY created_at DESC")).map(mediaView), industries: INDUSTRIES, resources: RESOURCES }));
+/** One shared Demo library: everyone who logs in sees it; only the owner or an admin changes it. */
+export const GET = authed(async ({ user }) => ({
+  media: (await all<DemoMedia>("SELECT * FROM demo_media ORDER BY created_at DESC")).map(mediaView),
+  industries: INDUSTRIES, resources: RESOURCES, canEdit: can(user.role, "media"),
+}));
 
 /**
  * Add a demo resource (multipart: resource, title, industry, and either file or url).

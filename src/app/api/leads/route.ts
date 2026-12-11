@@ -46,7 +46,7 @@ export const GET = authed(async ({ req, user }) => {
     count("SELECT COUNT(DISTINCT m.lead_id) n FROM lead_messages m JOIN leads l ON l.id = m.lead_id WHERE l.workspace = ? AND m.needs_human = 1 AND m.status = 'draft'", ws),
     count(`SELECT COUNT(*) n FROM leads WHERE workspace = ? AND id IN (${OPENED})`, ws),
     count(`SELECT COUNT(*) n FROM leads WHERE workspace = ? AND id IN (${SENT_EMAIL}) AND id NOT IN (${OPENED})`, ws),
-    aiStatus(), sendingEnabled(), sentToday(), queuedCount(),
+    aiStatus(), sendingEnabled(), sentToday(ws), queuedCount(ws),
   ]);
   const test = await testModeOn();
   const firstBy = <T extends { lead_id: string }>(list: T[]) => {

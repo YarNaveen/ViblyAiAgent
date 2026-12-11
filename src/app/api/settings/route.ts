@@ -1,3 +1,4 @@
+import { wsOf } from "@/lib/workspace";
 import { z } from "zod";
 import { authed, parseBody } from "@/lib/api";
 import { audit, setSetting } from "@/lib/db";
@@ -27,6 +28,6 @@ export const POST = authed(async ({ req, user }) => {
   if (b.aiBudgetUsd !== undefined) await setAiBudgetUsd(b.aiBudgetUsd);
   await audit("user", "settings.change", user.id, undefined, b);
   // Turning sending on releases the approved queue now (within the daily limit).
-  const released = b.sendingEnabled ? await sendQueued(baseUrl(req)) : null;
+  const released = b.sendingEnabled ? await sendQueued(baseUrl(req), wsOf(user)) : null;
   return { released, sendingEnabled: await sendingEnabled(), testMode: await testModeOn(), autoReply: await autoReplyEnabled(), ai: await aiStatus() };
 }, "settings");

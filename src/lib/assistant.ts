@@ -35,7 +35,7 @@ export async function snapshot(ws = "main") {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const since = today.toISOString();
-  const [, jobs, ai, sendingOn, queued] = await Promise.all([recoverResearch(), listJobs(ws), aiStatus(), sendingEnabled(), queuedCount()]);
+  const [, jobs, ai, sendingOn, queued] = await Promise.all([recoverResearch(), listJobs(ws), aiStatus(), sendingEnabled(), queuedCount(ws)]);
   const source = discoverySource();
   // The database may be far from the server, so every round trip counts: one query per table
   // (conditional sums) instead of one query per number.
@@ -63,8 +63,8 @@ export async function snapshot(ws = "main") {
       ${sum("direction = 'out' AND status = 'sent'")} out_sent,
       ${sum("direction = 'in'")} received
       FROM lead_messages WHERE lead_id IN (SELECT id FROM leads WHERE workspace = ?)`, ws),
-    get<Record<string, number | string | null>>("SELECT (SELECT COUNT(*) FROM demo_media) demos, (SELECT COUNT(*) FROM approvals WHERE status = 'pending') approvals"),
-    sentToday(),
+    get<Record<string, number | string | null>>("SELECT (SELECT COUNT(*) FROM demo_media) demos, (SELECT COUNT(*) FROM approvals a JOIN users u ON u.id = a.requested_by WHERE a.status = 'pending' AND u.workspace = ?) approvals", ws),
+    sentToday(ws),
   ]);
   const v = (r: Record<string, number | string | null> | undefined, k: string) => Number(r?.[k] ?? 0) || 0;
   return {

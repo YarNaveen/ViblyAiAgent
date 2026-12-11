@@ -161,16 +161,22 @@ export async function deliver(l: Lead, m: LeadMessage, base: string): Promise<Se
   return sendEmail({ to: l.email, subject: m.subject, text, html, oneClick });
 }
 
-export async function sentToday() {
+/** First contacts and follow-ups sent today: all workspaces (the shared sender's limit), or one workspace (for display). */
+export async function sentToday(ws?: string) {
   const since = new Date(); since.setHours(0, 0, 0, 0);
-  return count("SELECT COUNT(*) n FROM lead_messages WHERE direction='out' AND status='sent' AND kind != 'reply' AND author != 'ai-reply' AND sent_at >= ?", since.toISOString());
+  const sql = "SELECT COUNT(*) n FROM lead_messages WHERE direction='out' AND status='sent' AND kind != 'reply' AND author != 'ai-reply' AND sent_at >= ?";
+  return ws ? count(`${sql} AND lead_id IN (SELECT id FROM leads WHERE workspace = ?)`, since.toISOString(), ws) : count(sql, since.toISOString());
 }
-export const queuedCount = () => count("SELECT COUNT(*) n FROM lead_messages WHERE status='approved' AND direction='out' AND channel IN ('email','whatsapp')");
+/** Approved messages waiting to go out: all workspaces, or one workspace (for display). */
+export const queuedCount = (ws?: string) => {
+  const sql = "SELECT COUNT(*) n FROM lead_messages WHERE status='approved' AND direction='out' AND channel IN ('email','whatsapp')";
+  return ws ? count(`${sql} AND lead_id IN (SELECT id FROM leads WHERE workspace = ?)`, ws) : count(sql);
+};
 
 export type SendSummary = { sent: number; failed: number; held: number; waiting: number; limitLeft: number; sendingOn: boolean; note: string };
 
 /** Sends approved messages, oldest first. First contacts and follow-ups count against the daily limit; replies don't. */
-export async function sendQueued(base: string): Promise<SendSummary> {
+export async function sendQueued(base: string, ws?: string): Promise<SendSummary> {
   const sendingOn = await sendingEnabled();
   let limitLeft = Math.max(0, env.outreachDailyLimit - (await sentToday()));
   const queue = await all<LeadMessage>("SELECT * FROM lead_messages WHERE status='approved' AND direction='out' AND channel IN ('email','whatsapp') ORDER BY created_at LIMIT 500");
@@ -201,7 +207,7 @@ export async function sendQueued(base: string): Promise<SendSummary> {
       failed++;
     }
   }
-  const waiting = await queuedCount();
+  const waiting = await queuedCount(ws);
   const note = !sendingOn
     ? `Approved. Nothing was sent: sending is switched off. ${waiting} message${waiting === 1 ? "" : "s"} waiting in the queue.`
     : held
@@ -215,7 +221,8 @@ export async function approveAndSend(messageIds: string[], base: string, userId:
   let approved = 0;
   for (const id of messageIds) approved += await run("UPDATE lead_messages SET status='approved', approved_by = ?, approved_at = ?, error = NULL WHERE id = ? AND status IN ('draft','failed') AND direction='out' AND channel IN ('email','whatsapp')", userId, t, id);
   await audit("user", "messages.approve", userId, undefined, { requested: messageIds.length, approved, ids: messageIds.slice(0, 50) });
-  return { approved, ...(await sendQueued(base)) };
+  const owner = await get<{ workspace: string | null }>("SELECT workspace FROM users WHERE id = ?", userId);
+  return { approved, ...(await sendQueued(base, owner?.workspace || "main")) };
 }
 
 /** Queues a reply in an existing conversation (approved by `author`) and sends it now if sending is on. */

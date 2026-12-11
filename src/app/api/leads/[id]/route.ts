@@ -4,11 +4,11 @@ import { wsOf } from "@/lib/workspace";
 import { testModeOn } from "@/lib/flags";
 import { all, audit, get, insert, run, uid, update, now, parseJson } from "@/lib/db";
 import { latestReport } from "@/lib/research";
-import { waLink, normalizePhone, testPhoneRoute } from "@/lib/channels";
+import { waLink, normalizePhone, testPhoneRoute, whatsappConfigured } from "@/lib/channels";
 import { env } from "@/lib/config";
 import { fillLinks, websitesBlock } from "@/lib/outreach/websites";
 import { draftFollowup } from "@/lib/outreach/agent";
-import { approveAndSend, baseUrl, draftForLeads, handleInbound, isPhoneSuppressed, isSuppressed, leadFacts, leadView, sendReply, suppress, LEAD_STATUSES, type Lead, type LeadMessage } from "@/lib/outreach";
+import { approveAndSend, baseUrl, draftForLeads, handleInbound, isPhoneSuppressed, isSuppressed, leadFacts, leadView, sendReply, suppress, whatsappWindowOpen, LEAD_STATUSES, type Lead, type LeadMessage } from "@/lib/outreach";
 
 const find = async (id: string, user: User) => {
   const l = await get<Lead>("SELECT * FROM leads WHERE id = ? AND workspace = ?", id, wsOf(user));
@@ -32,6 +32,8 @@ export const GET = authed(async ({ params, req, user }) => {
       waTo: l.demo ? "" : wa, websites: websitesBlock(l.category, base),
       test: test ? { email: env.testEmail, phone: env.testPhone } : null,
     },
+    /** Can the app send this WhatsApp reply itself (Cloud API connected and their 24-hour window open)? */
+    whatsapp: { api: whatsappConfigured(), window: await whatsappWindowOpen(l.id) },
   };
 });
 
@@ -112,6 +114,22 @@ export const POST = authed(async ({ params, req, user }) => {
     if (m?.status === "sent") return { ok: true, sent: true, note: (await testModeOn()) ? `Sent to the test address ${env.testEmail} (test mode)` : `Email sent to ${l.email}` };
     if (m?.status === "failed") throw new HttpError(502, m.error || "Could not send");
     return { ok: true, sent: false, note: r.note || "Approved. It will go out when Sending is switched on in Settings." };
+  }
+  if (b.action === "send_whatsapp") {
+    // Sends from the app through the official WhatsApp Cloud API: only allowed (and free) within
+    // 24 hours of their last WhatsApp message. Outside that window the page uses click-to-chat instead.
+    const text = str(b.body, 4000);
+    if (!text) throw new HttpError(400, "Write a message");
+    if (!whatsappConfigured()) throw new HttpError(400, "WhatsApp isn't connected yet. Settings → Connect WhatsApp.");
+    if (await isPhoneSuppressed(normalizePhone(l.whatsapp || l.phone))) throw new HttpError(400, "This number asked not to be contacted.");
+    if (!(await whatsappWindowOpen(l.id))) throw new HttpError(400, "WhatsApp only allows free replies within 24 hours of their last message. Use “Open in WhatsApp” instead.");
+    const d = await currentDraft(l.id);
+    if (d) await update("lead_messages", d.id, { status: "skipped", needs_human: false });
+    const r = await sendReply(l, "", text, `admin:${user.id}`, base, "whatsapp", user.id);
+    await audit("user", "messages.send_whatsapp", user.id, l.id, { ok: r.ok });
+    if (r.ok) return { ok: true, sent: true, note: "Sent on WhatsApp" };
+    if ("held" in r && r.held) return { ok: true, sent: false, note: `Saved, not sent: ${r.error}` };
+    throw new HttpError(502, r.error || "Could not send");
   }
   if (b.action === "whatsapp_sent") {
     // WhatsApp is sent by you from your own phone (free click-to-chat); this records it.

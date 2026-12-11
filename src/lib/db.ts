@@ -117,6 +117,8 @@ const ADDED_COLUMNS: [string, string][] = [
   // Email tracking: when a sent email was first/last opened and its links clicked (see outreach/tracking.ts).
   ["lead_messages", "opened_at TEXT"], ["lead_messages", "last_opened_at TEXT"], ["lead_messages", "open_count INTEGER NOT NULL DEFAULT 0"],
   ["lead_messages", "clicked_at TEXT"], ["lead_messages", "click_count INTEGER NOT NULL DEFAULT 0"],
+  // Inbox: when a person in the team saw an incoming reply (NULL = unread).
+  ["lead_messages", "read_at TEXT"],
 ];
 
 const INDEXES = `

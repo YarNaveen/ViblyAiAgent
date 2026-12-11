@@ -2,7 +2,7 @@ import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
 import { gmailScript, gmailScriptConfigured } from "./channels";
 import { env } from "./config";
-import { getSetting, setSetting } from "./db";
+import { count, getSetting, setSetting } from "./db";
 import { handleInbound, leadByEmail } from "./outreach";
 
 /**
@@ -102,3 +102,7 @@ async function viaScript(base: string, st: State | null): Promise<InboxResult> {
     return { ok: false, added, error };
   }
 }
+
+/** Businesses with replies nobody in the team has opened yet (the Inbox badge). */
+export const unreadCount = (ws: string) =>
+  count("SELECT COUNT(DISTINCT m.lead_id) n FROM lead_messages m JOIN leads l ON l.id = m.lead_id WHERE l.workspace = ? AND m.direction = 'in' AND m.read_at IS NULL", ws);

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { Bot, Clapperboard, LayoutGrid, Loader2, LogOut, Menu, Radar, Search, Settings, Users, X } from "lucide-react";
+import { Bot, Clapperboard, Inbox, LayoutGrid, Loader2, LogOut, Menu, Radar, Search, Settings, Users, X } from "lucide-react";
 import { RobotHead } from "robot-heads";
 import { ASSISTANT, AssistantDock, dockStore, useAiStatus } from "@/components/assistant";
 import { ToastProvider, cx } from "@/components/ui";
@@ -16,6 +16,7 @@ const NAV = [
   { href: "/home", label: "Assistant", icon: Bot, tag: "ai" },
   { href: "/discovery", label: "Discovery", icon: Radar },
   { href: "/leads", label: "Vendors", icon: Users, count: "all" },
+  { href: "/inbox", label: "Inbox", icon: Inbox, count: "unread", alert: true },
   { href: "/demos", label: "Demo", icon: Clapperboard },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
@@ -101,7 +102,9 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
                   className={cx("flex items-center gap-3 rounded-[10px] px-2.5 py-2 text-[13.5px] transition", active ? "bg-[#0f1b2d] text-white shadow-md shadow-slate-900/20" : "text-ink/75 hover:bg-slate-100 hover:text-ink")}>
                   <n.icon className="size-[17px]" />{n.label}
                   {n.tag && ai.data && <span title={ai.data.message} className={cx("ml-auto rounded-[10px] px-2 py-0.5 text-[10px] font-medium", active ? "bg-white/15 text-white" : ai.data.state === "ready" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800")}>{ai.data.state === "ready" ? "AI on" : "AI off"}</span>}
-                  {n.count && <span className={cx("ml-auto text-[11.5px] tabular-nums", active ? "text-white/60" : "text-muted")}>{counts[n.count] ?? 0}</span>}
+                  {n.count && ("alert" in n && n.alert
+                    ? (counts[n.count] ?? 0) > 0 && <span title="Businesses with replies you haven't read" className="ml-auto rounded-full bg-sky-600 px-1.5 text-[11px] font-semibold leading-[18px] text-white tabular-nums">{counts[n.count]}</span>
+                    : <span className={cx("ml-auto text-[11.5px] tabular-nums", active ? "text-white/60" : "text-muted")}>{counts[n.count] ?? 0}</span>)}
                 </Link>
               );
             })}

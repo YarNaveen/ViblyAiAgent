@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Activity, AlertTriangle, Bot, Check, Copy, KeyRound, ListChecks, Mail, RefreshCw, Send, Settings as SettingsIcon, Square, Trash2, Users, X } from "lucide-react";
+import { Activity, AlertTriangle, Bot, Check, Copy, KeyRound, ListChecks, Mail, MessageCircle, RefreshCw, Send, Settings as SettingsIcon, Square, Trash2, Users, X } from "lucide-react";
 import { api, timeAgo, useApi } from "@/lib/client";
 import { Button, Input, PageHeader, SURFACE, Select, cx, useToast } from "@/components/ui";
 
@@ -173,6 +173,7 @@ export default function SettingsPage() {
         {sys.data && <p className="mt-3 text-[12px] text-muted">Recorded spending this month: {usd(sys.data.costs.totalUsd)}{sys.data.costs.rows.length ? ` (${sys.data.costs.rows.map((r) => `${r.provider} ${usd(r.usd)}`).join(", ")})` : ""}.</p>}
       </section>
 
+      <WhatsAppSection />
       <PasswordSection />
       {me.data?.permissions.includes("team") && <TeamSection meId={me.data.user?.id || ""} />}
 
@@ -318,6 +319,75 @@ function TeamSection({ meId }: { meId: string }) {
             )}
           </div>
         ))}
+      </div>
+    </section>
+  );
+}
+
+type WaStatus = { connected: boolean; set: Record<string, boolean>; webhookUrl: string };
+
+/**
+ * Step-by-step guide for free WhatsApp replies through Meta's official WhatsApp Cloud API.
+ * Shows which settings are filled in (never their values) and the webhook address to paste.
+ */
+function WhatsAppSection() {
+  const toast = useToast();
+  const wa = useApi<WaStatus>("/api/whatsapp/status");
+  const [show, setShow] = useState(false);
+  const copy = (t: string) => { void navigator.clipboard.writeText(t); toast("Copied", "ok"); };
+  const d = wa.data;
+  const steps: [string, React.ReactNode][] = [
+    ["Create a Meta app", <>Open <b>developers.facebook.com</b> → My Apps → Create app. Choose the use case <b>“Connect with customers through WhatsApp”</b> and link (or create) your Meta Business account.</>],
+    ["Get a number", <>In the app open <b>WhatsApp → API Setup</b>. Use Meta&apos;s free test number to try it, or add your own business number. A number used here can&apos;t stay in the WhatsApp phone app, so use a separate number. Copy the <b>Phone number ID</b>.</>],
+    ["Make a permanent token", <>In <b>business.facebook.com → Settings → System users</b>, add a system user (Admin), assign your app, and <b>Generate token</b> with <code>whatsapp_business_messaging</code> and <code>whatsapp_business_management</code>. (The token on the API Setup page expires after 24 hours.)</>],
+    ["Copy the app secret", <>In the app: <b>App settings → Basic → App secret</b> → Show.</>],
+    ["Add them on Render", <>Render → your service → <b>Environment</b>. Add <code>WHATSAPP_TOKEN</code>, <code>WHATSAPP_PHONE_NUMBER_ID</code>, <code>WHATSAPP_APP_SECRET</code>, <code>WHATSAPP_VERIFY_TOKEN</code> (make up any long random word) and <code>WHATSAPP_NUMBER</code> (the number with country code, e.g. 9198xxxxxxx). Save, then deploy.</>],
+    ["Connect the webhook", <>Back in Meta: <b>WhatsApp → Configuration → Webhook → Edit</b>. Callback URL: the address below. Verify token: the same word as <code>WHATSAPP_VERIFY_TOKEN</code>. Verify and save, then <b>Subscribe</b> to the <code>messages</code> field.</>],
+    ["Test it", <>From another phone, send “Hi” to that number. It appears in <b>Inbox</b> within seconds (a business is matched by its phone number).</>],
+  ];
+  return (
+    <section id="whatsapp" className={cx(SURFACE, "scroll-mt-6 p-5")}>
+      <div className="flex items-start gap-3">
+        <div className="grid size-9 place-items-center rounded-[10px] bg-emerald-50 text-emerald-700"><MessageCircle className="size-5" /></div>
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] font-semibold">WhatsApp replies in Vibly</p>
+          <p className="mt-1 text-[13px] text-muted">
+            {d?.connected ? "Connected. WhatsApp messages to your business number arrive in Inbox, and you can answer them from Vibly."
+              : "Free with Meta's official WhatsApp Cloud API: messages businesses send you, and your answers within 24 hours, cost nothing. About 15 minutes to set up."}
+          </p>
+        </div>
+        <span className={cx("rounded-[10px] px-2 py-0.5 text-[11.5px] font-medium", d?.connected ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800")}>{d ? (d.connected ? "Connected" : "Not connected") : "…"}</span>
+      </div>
+      {d && (
+        <div className="mt-3 flex flex-wrap gap-1.5 text-[12px]">
+          {Object.entries(d.set).map(([k, v]) => (
+            <span key={k} className={cx("inline-flex items-center gap-1 rounded-[10px] border px-2 py-0.5", v ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-line bg-slate-50 text-muted")}>
+              {v ? <Check className="size-3" /> : <X className="size-3" />}{k}
+            </span>
+          ))}
+        </div>
+      )}
+      {d && (
+        <div className="mt-3 flex items-center gap-2 rounded-[10px] border border-line/70 bg-slate-50 px-3 py-2 text-[12.5px]">
+          <span className="shrink-0 text-muted">Webhook address:</span>
+          <code className="min-w-0 flex-1 truncate">{d.webhookUrl}</code>
+          <Button size="sm" variant="ghost" icon={<Copy className="size-3.5" />} onClick={() => copy(d.webhookUrl)}>Copy</Button>
+        </div>
+      )}
+      <button onClick={() => setShow((v) => !v)} className="mt-3 text-[13px] font-medium text-sky-700 hover:underline">{show ? "Hide the steps" : d?.connected ? "Show the setup steps" : "Show me how (7 steps)"}</button>
+      {show && (
+        <ol className="mt-3 space-y-2.5">
+          {steps.map(([t, body], i) => (
+            <li key={t} className="flex gap-3 text-[13px]">
+              <span className="grid size-6 shrink-0 place-items-center rounded-full bg-emerald-600 text-[11.5px] font-semibold text-white">{i + 1}</span>
+              <span><span className="font-medium">{t}.</span> <span className="text-ink/80">{body}</span></span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <div className="mt-3 rounded-[10px] bg-amber-50/70 px-3 py-2 text-[12.5px] text-amber-900">
+        <b>Good to know:</b> only messages sent <b>to this business number</b> come into Vibly. If you message someone from your personal WhatsApp, their answer goes to your phone (paste it into the conversation instead).
+        Vibly never starts new WhatsApp chats from this number, because Meta charges for that. Point people to it instead: the &quot;Chat on WhatsApp&quot; button on every sample page uses <code>WHATSAPP_NUMBER</code>.
       </div>
     </section>
   );

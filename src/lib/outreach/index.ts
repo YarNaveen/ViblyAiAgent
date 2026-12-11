@@ -29,7 +29,7 @@ export type LeadMessage = {
   id: string; lead_id: string; direction: "out" | "in"; channel: Channel; subject: string; body: string;
   status: "draft" | "approved" | "sent" | "failed" | "received" | "skipped"; intent: string | null; needs_human: number; author: string;
   external_id: string | null; error: string | null; created_at: string; sent_at: string | null; approved_by: string | null; approved_at: string | null;
-  opened_at?: string | null; last_opened_at?: string | null; open_count?: number; clicked_at?: string | null; click_count?: number;
+  opened_at?: string | null; last_opened_at?: string | null; open_count?: number; clicked_at?: string | null; click_count?: number; read_at?: string | null;
   kind: "first" | "followup" | "reply";
 };
 
@@ -138,7 +138,7 @@ export function renderEmail(l: Lead, body: string, base: string, trackId?: strin
 }
 
 /** Is the WhatsApp 24-hour customer-service window open (they messaged us in the last 24 h)? */
-async function whatsappWindowOpen(leadId: string) {
+export async function whatsappWindowOpen(leadId: string) {
   const since = new Date(Date.now() - 24 * 3600_000).toISOString();
   return Boolean(await get("SELECT id FROM lead_messages WHERE lead_id = ? AND direction = 'in' AND channel = 'whatsapp' AND created_at >= ?", leadId, since));
 }

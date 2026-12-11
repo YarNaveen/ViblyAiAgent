@@ -18,19 +18,23 @@ const SITES: Site[] = [
   { slug: "fitness", name: "Forge Fitness Club", label: "Gym & fitness club" },
 ];
 
-const MATCH: [RegExp, string][] = [
-  [/jewel|gold|diamond|ornament|silver|pearl/i, "jewellery"],
-  [/gym|fitness|yoga|crossfit|zumba|martial|boxing|sports club|pilates/i, "fitness"],
-  [/school|college|academy|coaching|tuition|training cent|kindergarten|preschool|play ?school|montessori|institute|education|tutor/i, "school"],
-  [/restaurant|food|biryani|dhaba|hotel|kitchen|meal|tiffin|sweet|bakery/i, "restaurant"],
-  [/cafe|coffee|tea|juice|dessert|ice ?cream/i, "cafe"],
-  [/clinic|doctor|hospital|dental|dentist|health|pharma|medical|physio|diagnostic|lab/i, "health-clinic"],
-  [/fashion|cloth|boutique|saree|tailor|garment|footwear|shoe|apparel|textile/i, "fashion"],
+/** [category pattern, sample site, is it the same kind of business?] */
+const MATCH: [RegExp, string, boolean?][] = [
+  [/jewel|gold|diamond|ornament|silver|pearl/i, "jewellery", true],
+  [/gym|fitness|yoga|crossfit|zumba|martial|boxing|sports club|pilates/i, "fitness", true],
+  [/school|college|academy|coaching|tuition|training cent|kindergarten|preschool|play ?school|montessori|institute|education|tutor/i, "school", true],
+  [/restaurant|food|biryani|dhaba|hotel|kitchen|meal|tiffin|sweet|bakery/i, "restaurant", true],
+  [/cafe|coffee|tea|juice|dessert|ice ?cream/i, "cafe", true],
+  [/clinic|doctor|hospital|dental|dentist|health|pharma|medical|physio|diagnostic|lab/i, "health-clinic", true],
+  [/fashion|cloth|boutique|saree|tailor|garment|footwear|shoe|apparel|textile/i, "fashion", true],
   // No salon sample site yet: the fashion site is the closest in style.
   [/salon|beauty|spa|parlour|parlor|makeup|bridal|nail|hair/i, "fashion"],
-  [/furniture|wood|sofa|mattress|carpent/i, "furniture"],
-  [/interior|home|decor|paint|tile|real ?estate|architect|construction|hardware|electric/i, "home-interiors"],
-  [/photo|studio|design|freelanc|consult/i, "portfolio"],
+  [/furniture|wood|sofa|mattress|carpent/i, "furniture", true],
+  [/interior|home|decor/i, "home-interiors", true],
+  [/paint|tile|real ?estate|architect|construction|hardware|electric/i, "home-interiors"],
+  [/photo|studio|design|freelanc|consult/i, "portfolio", true],
+  // Other shops and stores: the boutique site is the closest store-style example.
+  [/shop|store|retail|mart|market|super|mobile|optic|gift|soap|cosmetic|toy|book|pet|florist|flower/i, "fashion"],
 ];
 
 /**
@@ -46,10 +50,13 @@ export function siteBase(_base?: string) {
 /** Public address of one sample website. */
 export const websiteUrl = (slug: string, base?: string) => `${siteBase(base)}/sample-websites/${slug}/`;
 
-export function websiteFor(category: string) {
-  const slug = MATCH.find(([re]) => re.test(category || ""))?.[1] || "portfolio";
-  return SITES.find((w) => w.slug === slug) || SITES[0];
+/** The closest sample site, and whether it is for the same kind of business (exact) or just a similar style. */
+export function websiteMatch(category: string) {
+  const m = MATCH.find(([re]) => re.test(category || ""));
+  const slug = m?.[1] || "portfolio";
+  return { site: SITES.find((w) => w.slug === slug) || SITES[0], exact: Boolean(m?.[2]) };
 }
+export const websiteFor = (category: string) => websiteMatch(category).site;
 
 /** Vibly's own website, shown near the top of every first email. VIBLY_WEBSITE overrides it. */
 export const OUR_WEBSITE = (process.env.VIBLY_WEBSITE || "").trim() || "https://yarnaveen.github.io/Vibly/";

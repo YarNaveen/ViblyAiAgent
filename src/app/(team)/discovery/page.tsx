@@ -1,13 +1,13 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Ban, Check, ListChecks, MapPin, Pause, Play, Plus, Radar, Search, SlidersHorizontal, UserPlus } from "lucide-react";
+import { Ban, Check, ListChecks, MapPin, Pause, Pencil, Play, Plus, Radar, RotateCcw, Search, SlidersHorizontal, Trash2, UserPlus } from "lucide-react";
 import { api, timeAgo, useApi } from "@/lib/client";
-import { Badge, Button, Field, Input, PageHeader, Popover, SURFACE, Select, cx, useToast } from "@/components/ui";
+import { Badge, Button, Field, Input, Modal, PageHeader, Popover, SURFACE, Select, cx, useToast } from "@/components/ui";
 import { StatCard, StatRow } from "@/components/kpi";
 
 type Job = {
-  id: string; name: string; location: string; categories: string[]; keywords: string; per_category: number; status: string;
+  id: string; name: string; location: string; city: string; state: string; country: string; categories: string[]; keywords: string; per_category: number; status: string;
   filters: { website: string; social: string; minRating: number | null; minReviews: number | null; maxReviews: number | null };
   cursor: { cat: number; taken: number }; found: number; added: number; skipped: number; filtered: number; error: string | null;
   created_at: string; started_at: string | null; finished_at: string | null; updated_at: string;
@@ -66,6 +66,34 @@ export default function DiscoveryPage() {
       void d.reload();
     } catch (e) {
       toast(e instanceof Error ? e.message : "Couldn't update job", "error");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const [edit, setEdit] = useState<Job | null>(null);
+  const [del, setDel] = useState<Job | null>(null);
+
+  /** Copy a job's search into the search bar so it can be changed and started again. */
+  const again = (j: Job) => {
+    setF({
+      ...EMPTY, city: j.city, state: j.state, country: j.country || "India", keywords: j.keywords, perCategory: String(j.per_category),
+      website: j.filters.website, social: j.filters.social, minRating: j.filters.minRating == null ? "" : String(j.filters.minRating),
+      minReviews: j.filters.minReviews == null ? "" : String(j.filters.minReviews), maxReviews: j.filters.maxReviews == null ? "" : String(j.filters.maxReviews),
+    });
+    setCats(j.categories);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    toast("Search copied to the bar above. Change anything, then press Start.", "info");
+  };
+  const remove = async (j: Job) => {
+    setBusy(j.id + "delete");
+    try {
+      await api(`/api/discovery/${j.id}`, { method: "DELETE" });
+      toast(`“${j.name}” deleted.${j.added ? ` Its ${j.added} businesses stay in Vendors.` : ""}`, "ok");
+      setDel(null);
+      void d.reload();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't delete job", "error");
     } finally {
       setBusy(null);
     }
@@ -141,7 +169,7 @@ export default function DiscoveryPage() {
       {/* Jobs: fills the rest of the screen and scrolls inside */}
       <div className={cx("page-in flex min-h-[320px] flex-1 flex-col overflow-hidden", SURFACE)}>
         <div className="grid grid-cols-[minmax(0,2.2fr)_110px_minmax(0,1.4fr)_150px_auto] items-center gap-4 border-b border-line bg-slate-50/70 px-5 py-2.5 text-[11.5px] font-medium uppercase tracking-wide text-muted max-md:hidden">
-          <span>Job</span><span>Status</span><span>Progress</span><span>Results</span><span className="w-[150px] text-right">Actions</span>
+          <span>Job</span><span>Status</span><span>Progress</span><span>Results</span><span className="w-[200px] text-right">Actions</span>
         </div>
         <div className="flex-1 overflow-y-auto">
           {d.data && jobs.length === 0 && (
@@ -178,17 +206,105 @@ export default function DiscoveryPage() {
                   <span><b className="text-grad bg-gradient-to-r from-violet-600 to-fuchsia-400 text-[15px] font-semibold">{j.found}</b> found</span>
                   <span><b className="text-grad bg-gradient-to-r from-emerald-500 to-teal-400 text-[15px] font-semibold">{j.added}</b> added</span>
                 </div>
-                <div className="flex w-full justify-end gap-1.5 md:w-[150px]">
+                <div className="flex w-full flex-wrap justify-end gap-1.5 md:w-[200px]">
                   {["draft", "paused", "failed"].includes(j.status) && <Button size="sm" variant="dark" loading={busy === j.id + (j.status === "draft" ? "start" : "resume")} icon={<Play className="size-3.5" />} onClick={() => void act(j.id, j.status === "draft" ? "start" : "resume")}>{j.status === "draft" ? "Start" : "Resume"}</Button>}
                   {j.status === "running" && <Button size="sm" variant="secondary" loading={busy === j.id + "pause"} icon={<Pause className="size-3.5" />} onClick={() => void act(j.id, "pause")}>Pause</Button>}
-                  {j.added > 0 && <Link href={`/leads?job=${j.id}`} title={`Review ${j.added} businesses`} className="grid size-8 place-items-center rounded-full border border-line text-ink/70 hover:border-blue-300 hover:text-blue-700" aria-label="Review businesses"><ListChecks className="size-4" /></Link>}
-                  {!["completed", "cancelled"].includes(j.status) && <button title="Cancel job" disabled={busy === j.id + "cancel"} onClick={() => void act(j.id, "cancel")} className="grid size-8 place-items-center rounded-full border border-line text-ink/60 hover:border-rose-200 hover:text-rose-600 disabled:opacity-40" aria-label="Cancel job"><Ban className="size-4" /></button>}
+                  {j.added > 0 && <Link href={`/leads?job=${j.id}`} title={`Review the ${j.added} businesses it found`} className={ICON} aria-label="Review businesses"><ListChecks className="size-4" /></Link>}
+                  <button type="button" title="Edit job" onClick={() => setEdit(j)} className={ICON} aria-label="Edit job"><Pencil className="size-4" /></button>
+                  {["completed", "cancelled", "failed"].includes(j.status) && <button type="button" title="Search again (copies this search to the bar above)" onClick={() => again(j)} className={ICON} aria-label="Search again"><RotateCcw className="size-4" /></button>}
+                  {!["completed", "cancelled"].includes(j.status) && <button type="button" title="Cancel job" disabled={busy === j.id + "cancel"} onClick={() => void act(j.id, "cancel")} className={cx(ICON, "hover:border-rose-200 hover:text-rose-600")} aria-label="Cancel job"><Ban className="size-4" /></button>}
+                  {j.status !== "running" && <button type="button" title="Delete job" onClick={() => setDel(j)} className={cx(ICON, "hover:border-rose-200 hover:text-rose-600")} aria-label="Delete job"><Trash2 className="size-4" /></button>}
                 </div>
               </div>
             );
           })}
         </div>
       </div>
+
+      {edit && <EditJob job={edit} categories={d.data?.categories || []} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); void d.reload(); }} />}
+      <Modal open={Boolean(del)} onClose={() => setDel(null)} title="Delete this job?">
+        {del && <>
+          <p className="text-[14px]"><b>{del.name}</b></p>
+          <p className="mt-2 text-[13.5px] text-muted">Only the job is removed from this list.{del.added > 0 ? ` The ${del.added} businesses it found stay in Vendors, with their messages and notes.` : ""}</p>
+          <div className="mt-5 flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setDel(null)}>Keep it</Button>
+            <Button variant="danger" loading={busy === del.id + "delete"} icon={<Trash2 className="size-4" />} onClick={() => void remove(del)}>Delete job</Button>
+          </div>
+        </>}
+      </Modal>
     </div>
+  );
+}
+
+const ICON = "grid size-8 place-items-center rounded-full border border-line text-ink/70 transition hover:border-blue-300 hover:text-blue-700 disabled:opacity-40";
+
+/** Edit a job: a finished or running job can be renamed; a draft, paused or failed job can also change its search. */
+function EditJob({ job, categories, onClose, onSaved }: { job: Job; categories: string[]; onClose: () => void; onSaved: () => void }) {
+  const toast = useToast();
+  const full = ["draft", "paused", "failed"].includes(job.status);
+  const [v, setV] = useState({
+    name: job.name, city: job.city, state: job.state, country: job.country || "India", keywords: job.keywords, perCategory: String(job.per_category),
+    website: job.filters.website, social: job.filters.social,
+    minRating: job.filters.minRating == null ? "" : String(job.filters.minRating), minReviews: job.filters.minReviews == null ? "" : String(job.filters.minReviews), maxReviews: job.filters.maxReviews == null ? "" : String(job.filters.maxReviews),
+  });
+  const [cats, setCats] = useState<string[]>(job.categories);
+  const [other, setOther] = useState("");
+  const [saving, setSaving] = useState(false);
+  const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setV({ ...v, [k]: e.target.value });
+  const toggle = (c: string) => setCats((s) => (s.includes(c) ? s.filter((x) => x !== c) : [...s, c]));
+  const save = async () => {
+    setSaving(true);
+    try {
+      await api(`/api/discovery/${job.id}`, {
+        method: "PATCH",
+        body: full
+          ? { name: v.name, city: v.city, state: v.state, country: v.country, keywords: v.keywords, categories: cats, perCategory: Number(v.perCategory), filters: { website: v.website, social: v.social, minRating: v.minRating, minReviews: v.minReviews, maxReviews: v.maxReviews } }
+          : { name: v.name, nameOnly: true },
+      });
+      toast("Job saved", "ok");
+      onSaved();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't save", "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Modal open onClose={onClose} title="Edit job" wide={full}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Job name" className="sm:col-span-2"><Input value={v.name} onChange={set("name")} /></Field>
+        {full ? <>
+          <Field label="City / area"><Input value={v.city} onChange={set("city")} /></Field>
+          <Field label="State"><Input value={v.state} onChange={set("state")} /></Field>
+          <Field label="Country"><Input value={v.country} onChange={set("country")} /></Field>
+          <Field label="Keywords (optional)"><Input value={v.keywords} onChange={set("keywords")} /></Field>
+          <Field label="Website"><Select value={v.website} onChange={set("website")}><option value="any">Any</option><option value="has">Has a website</option><option value="none">No website</option></Select></Field>
+          <Field label="Social media"><Select value={v.social} onChange={set("social")}><option value="any">Any</option><option value="has">Has social links</option><option value="none">No social links</option></Select></Field>
+          <Field label="Min rating"><Input type="number" step="0.1" min="0" max="5" value={v.minRating} onChange={set("minRating")} placeholder="Any" /></Field>
+          <Field label="Per category"><Select value={v.perCategory} onChange={set("perCategory")}>{["10", "20", "40", "60", "100", "200", "500"].map((n) => <option key={n} value={n}>{n === "500" ? "All (up to 500)" : `${n} results`}</option>)}</Select></Field>
+          <Field label="Min reviews"><Input type="number" min="0" value={v.minReviews} onChange={set("minReviews")} placeholder="Any" /></Field>
+          <Field label="Max reviews"><Input type="number" min="0" value={v.maxReviews} onChange={set("maxReviews")} placeholder="Any" /></Field>
+          <div className="sm:col-span-2">
+            <p className="mb-1.5 text-[12.5px] font-medium">Categories <span className="text-muted">({cats.length} picked)</span></p>
+            <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
+              {[...categories, ...cats.filter((c) => !categories.includes(c))].map((c) => (
+                <button key={c} type="button" onClick={() => toggle(c)} className={cx("flex items-center gap-1 rounded-[10px] border px-2.5 py-1 text-[12px] transition", cats.includes(c) ? "border-blue-600 bg-blue-600 text-white" : "border-line bg-white text-ink/70 hover:border-slate-300")}>
+                  {cats.includes(c) && <Check className="size-3" />}{c}
+                </button>
+              ))}
+              <span className="flex items-center rounded-[10px] border border-dashed border-line pl-2.5">
+                <input className="h-7 w-28 bg-transparent text-[12px] outline-none" placeholder="Other category" value={other} onChange={(e) => setOther(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter" && other.trim()) { e.preventDefault(); if (!cats.includes(other.trim())) setCats([...cats, other.trim()]); setOther(""); } }} />
+              </span>
+            </div>
+          </div>
+          {job.status === "paused" && <p className="text-[12px] text-muted sm:col-span-2">If you change the area or categories, this job searches again from the start when you resume. Businesses already in Vendors are skipped.</p>}
+        </> : <p className="text-[12.5px] text-muted sm:col-span-2">This job has {job.status === "running" ? "started" : "finished"}, so only its name can change. To search again with different settings, use <b>Search again</b>.</p>}
+      </div>
+      <div className="mt-5 flex justify-end gap-2">
+        <Button variant="secondary" onClick={onClose}>Cancel</Button>
+        <Button variant="dark" loading={saving} icon={<Check className="size-4" />} onClick={() => void save()}>Save</Button>
+      </div>
+    </Modal>
   );
 }

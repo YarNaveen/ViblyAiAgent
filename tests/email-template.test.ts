@@ -37,6 +37,15 @@ describe("first outreach email", () => {
     expect(b).toContain(industryFor("Cafe").closing("X"));
     expect(subjectFor("Koki Coffee (sample)", "Cafe")).toBe("☕ Koki Coffee, we made a website idea for you (2-minute look!)");
   });
+  it("says honestly when the example is a different kind of business", () => {
+    const soap = buildEmail({ name: "Swati Soaps", category: "Soap shop" }, sig);
+    expect(soap).toContain("Here's a website we designed for a fashion label. Swati Soaps could look just as good online:");
+    expect(soap).not.toMatch(/photographer portfolio website to show/i);
+    const salon = buildEmail({ name: "Glow", category: "Beauty salon" }, sig);
+    expect(salon).toContain("Here's a website we designed for a");
+    const school = buildEmail({ name: "Bright", category: "School" }, sig);
+    expect(school).toContain("We designed this school website to show how Bright could look online:");
+  });
   it("renders bold, lists and links as HTML and strips markers in text", () => {
     const body = fillLinks(buildEmail({ name: "Koki <Coffee>", category: "Cafe" }, sig), { token: "t1", category: "Cafe" }, "https://app.test");
     const html = bodyToHtml(body);

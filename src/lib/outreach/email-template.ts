@@ -1,4 +1,4 @@
-import { OUR_WEBSITE, websiteLinks } from "./websites";
+import { websiteMatch, OUR_WEBSITE, websiteLinks } from "./websites";
 
 /**
  * The first outreach email, in the house style (approved format):
@@ -176,8 +176,9 @@ export function buildEmail(f: { name: string; category: string; area?: string },
   const lines = [
     `Hello Team ${n},`,
     "",
-    `👉 **First, take a quick look.** We designed this ${ref.label.toLowerCase()} website to show how ${n} could look online:`,
-    `🌐 **${ref.label} website example:** ${ref.url}`,
+    ...(websiteMatch(f.category).exact
+      ? [`👉 **First, take a quick look.** We designed this ${ref.label.toLowerCase()} website to show how ${n} could look online:`, `🌐 **${ref.label} website example:** ${ref.url}`]
+      : [`👉 **First, take a quick look.** Here's a website we designed for a ${ref.label.toLowerCase()}. ${n} could look just as good online:`, `🌐 **Website example:** ${ref.url}`]),
     `🤖 **About us (Vibly):** ${OUR_WEBSITE}`,
     "",
     "Now, a small story 😊",

@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { all, audit, get, insert, now, parseJson, uid, update } from "./db";
+import { all, audit, get, insert, now, parseJson, run, uid, update } from "./db";
 import { aiSearchSource, discoverySource, enrich, googleMapsLink, searchPage, type Enrichment, type FoundBusiness } from "./outreach/find";
 
 /**
@@ -57,6 +57,69 @@ export async function setJobStatus(id: string, action: "start" | "pause" | "resu
   await audit("admin", `discovery.${action}`, userId, id);
   void kickDiscovery();
   return (await getJob(id))!;
+}
+
+export type JobInput = { name: string; country: string; state: string; city: string; categories: string[]; keywords: string; filters: Partial<Filters>; perCategory: number };
+
+/** Checks and cleans the search settings sent by the Discovery form (create and edit). */
+export function jobInput(b: Record<string, unknown>): JobInput {
+  const s = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+  const categories = [...new Set((Array.isArray(b.categories) ? b.categories : []).map((c) => s(c, 60)).filter(Boolean))].slice(0, 15);
+  const city = s(b.city, 80);
+  const state = s(b.state, 80);
+  if (!categories.length) throw new Error("Pick at least one business category");
+  if (!city && !state) throw new Error("Enter a city or state");
+  const f = (b.filters || {}) as Record<string, unknown>;
+  const num = (v: unknown) => (v === "" || v == null || Number.isNaN(Number(v)) ? null : Number(v));
+  return {
+    name: s(b.name, 120), country: s(b.country, 80) || "India", state, city, categories, keywords: s(b.keywords, 120),
+    perCategory: Number(b.perCategory) || 20,
+    filters: {
+      website: ["has", "none"].includes(String(f.website)) ? (f.website as Filters["website"]) : "any",
+      social: ["has", "none"].includes(String(f.social)) ? (f.social as Filters["social"]) : "any",
+      minRating: num(f.minRating), minReviews: num(f.minReviews), maxReviews: num(f.maxReviews),
+    },
+  };
+}
+
+/** Jobs whose search settings can still change (they haven't finished). The name can always change. */
+export const EDITABLE: JobStatus[] = ["draft", "paused", "failed"];
+
+/**
+ * Edit a job. A finished or running job can only be renamed. A draft, paused or failed job can also
+ * change its search; if the categories change, a paused job starts its search from the beginning
+ * (businesses already in Vendors are skipped as duplicates).
+ */
+export async function editJob(id: string, workspace: string, userId: string, b: Record<string, unknown>) {
+  const j = await getJob(id);
+  if (!j || (j.workspace || "main") !== workspace) throw new Error("Job not found");
+  const name = typeof b.name === "string" ? b.name.trim().slice(0, 120) : "";
+  const t = now();
+  if (!EDITABLE.includes(j.status) || b.nameOnly) {
+    if (!name) throw new Error("Enter a job name");
+    await update("discovery_jobs", id, { name, updated_at: t });
+  } else {
+    const x = jobInput(b);
+    const same = JSON.stringify(parseJson<string[]>(j.categories, [])) === JSON.stringify(x.categories) && j.city === x.city && j.state === x.state && j.country === x.country && j.keywords === x.keywords;
+    await update("discovery_jobs", id, {
+      name: name || j.name, country: x.country, state: x.state, city: x.city, categories: x.categories, keywords: x.keywords,
+      filters: { ...DEFAULT_FILTERS, ...x.filters }, per_category: Math.max(1, Math.min(500, x.perCategory)),
+      ...(same ? {} : { cursor: { cat: 0, taken: 0 } }), error: null, updated_at: t,
+    });
+  }
+  await audit("admin", "discovery.edit", userId, id);
+  return (await getJob(id))!;
+}
+
+/** Delete a job (not while running). The businesses it found stay in Vendors. */
+export async function deleteJob(id: string, workspace: string, userId: string) {
+  const j = await getJob(id);
+  if (!j || (j.workspace || "main") !== workspace) throw new Error("Job not found");
+  if (j.status === "running") throw new Error("Pause or cancel this job before deleting it");
+  await run("UPDATE leads SET job_id = NULL WHERE job_id = ?", id);
+  await run("DELETE FROM discovery_jobs WHERE id = ?", id);
+  await audit("admin", "discovery.delete", userId, id, { name: j.name, added: j.added });
+  return { ok: true };
 }
 
 /* --------------------------------- Runner --------------------------------- */

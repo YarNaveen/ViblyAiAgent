@@ -6,6 +6,7 @@ import { AlertCircle, Ban, Check, CheckCircle2, ListChecks, Loader2, MapPin, Pau
 import { api, timeAgo, useApi } from "@/lib/client";
 import { Badge, Button, Field, Input, Modal, PageHeader, Popover, SURFACE, Select, cx, useToast } from "@/components/ui";
 import { StatCard, StatRow } from "@/components/kpi";
+import { localPlaces, parsePhoton, photonUrl, type Place } from "@/lib/places-core";
 
 type Job = {
   id: string; name: string; location: string; city: string; state: string; country: string; categories: string[]; keywords: string; per_category: number; status: string;
@@ -318,7 +319,29 @@ function EditJob({ job, categories, onClose, onSaved }: { job: Job; categories: 
   );
 }
 
-type Place = { name: string; kind: "city" | "area" | "district" | "state"; state: string; district: string; label: string };
+/**
+ * Suggestions: the browser asks the free OpenStreetMap place search directly (it allows this, and
+ * some hosting servers are blocked by it), then our server, then a built-in list of major cities.
+ */
+async function findPlaces(q: string, country: string, signal: AbortSignal): Promise<Place[]> {
+  const timeout = () => AbortSignal.any([signal, AbortSignal.timeout(6000)]);
+  try {
+    const r = await fetch(photonUrl(q, country), { signal: timeout() });
+    if (r.ok) return parsePhoton(await r.json(), q, country);
+  } catch (e) {
+    if (signal.aborted) throw e;
+  }
+  try {
+    const r = await fetch(`/api/places?${new URLSearchParams({ q, country })}`, { signal: timeout() });
+    if (r.ok) return ((await r.json()) as { places?: Place[] }).places || [];
+  } catch (e) {
+    if (signal.aborted) throw e;
+  }
+  const local = localPlaces(q, country);
+  if (local.length) return local;
+  throw new Error("Place search unavailable");
+}
+
 const KIND_LABEL: Record<Place["kind"], string> = { city: "City", area: "Area", district: "District", state: "State" };
 
 /**
@@ -341,10 +364,7 @@ function PlaceInput({ value, country, onChange, onPick, className }: { value: st
     const ctl = new AbortController();
     const t = setTimeout(async () => {
       try {
-        const r = await fetch(`/api/places?${new URLSearchParams({ q, country: country || "India" })}`, { signal: ctl.signal });
-        const j = (await r.json()) as { places?: Place[]; error?: string };
-        if (!r.ok) throw new Error(j.error || "busy");
-        const list = j.places || [];
+        const list = await findPlaces(q, country || "India", ctl.signal);
         setPlaces(list);
         setActive(0);
         // An exact name match counts as found even without picking it from the list.

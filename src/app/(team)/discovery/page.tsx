@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { Ban, Check, ListChecks, MapPin, Pause, Pencil, Play, Plus, Radar, RotateCcw, Search, SlidersHorizontal, Trash2, UserPlus } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useId, useRef, useState } from "react";
+import { AlertCircle, Ban, Check, CheckCircle2, ListChecks, Loader2, MapPin, Pause, Pencil, Play, Plus, Radar, RotateCcw, Search, SlidersHorizontal, Trash2, UserPlus } from "lucide-react";
 import { api, timeAgo, useApi } from "@/lib/client";
 import { Badge, Button, Field, Input, Modal, PageHeader, Popover, SURFACE, Select, cx, useToast } from "@/components/ui";
 import { StatCard, StatRow } from "@/components/kpi";
@@ -20,6 +21,7 @@ const EMPTY = { name: "", country: "India", state: "", city: "", keywords: "", p
 /** AI Business Discovery Engine: saved, pausable search jobs. Discovery never contacts anyone. */
 export default function DiscoveryPage() {
   const toast = useToast();
+  const router = useRouter();
   const d = useApi<Data>("/api/discovery");
   const [f, setF] = useState(EMPTY);
   const [cats, setCats] = useState<string[]>([]);
@@ -122,9 +124,10 @@ export default function DiscoveryPage() {
       {/* Slim search toolbar */}
       <div className={cx("page-in p-3", SURFACE)}>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex min-w-[260px] flex-[2] items-center gap-1 rounded-[10px] border border-line bg-slate-50/60 pl-3 focus-within:border-blue-300 focus-within:bg-white">
+          <div className="relative flex min-w-[260px] flex-[2] items-center gap-1 rounded-[10px] border border-line bg-slate-50/60 pl-3 focus-within:border-blue-300 focus-within:bg-white">
             <MapPin className="size-4 shrink-0 text-muted" />
-            <input className="h-9 w-full min-w-0 bg-transparent text-[13px] outline-none" placeholder="City / area" value={f.city} onChange={set("city")} />
+            <PlaceInput value={f.city} country={f.country} onChange={(city) => setF((x) => ({ ...x, city }))} onPick={(p) => setF((x) => ({ ...x, city: p.name, state: p.state || x.state }))}
+              className="h-9 w-full min-w-0 bg-transparent text-[13px] outline-none" />
             <input className="h-9 w-28 min-w-0 border-l border-line bg-transparent px-2 text-[13px] outline-none" placeholder="State" value={f.state} onChange={set("state")} />
             <input className="h-9 w-24 min-w-0 border-l border-line bg-transparent px-2 text-[13px] outline-none" placeholder="Country" value={f.country} onChange={set("country")} />
           </div>
@@ -188,7 +191,9 @@ export default function DiscoveryPage() {
               j.filters.maxReviews != null && `≤${j.filters.maxReviews} reviews`,
             ].filter(Boolean).join(" · ");
             return (
-              <div key={j.id} className="grid items-center gap-x-4 gap-y-2 border-b border-line/70 px-5 py-3 transition hover:bg-slate-50/60 md:grid-cols-[minmax(0,2.2fr)_110px_minmax(0,1.4fr)_150px_auto]">
+              <div key={j.id} role="link" tabIndex={0} title={`Open the ${j.added} businesses this job found in Vendors`}
+                onClick={() => router.push(`/leads?job=${j.id}`)} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) router.push(`/leads?job=${j.id}`); }}
+                className="grid cursor-pointer items-center gap-x-4 gap-y-2 border-b border-line/70 px-5 py-3 transition hover:bg-blue-50/40 focus-visible:bg-blue-50/60 focus-visible:outline-none md:grid-cols-[minmax(0,2.2fr)_110px_minmax(0,1.4fr)_150px_auto]">
                 <div className="flex min-w-0 items-center gap-3">
                   <span className={cx("grid size-9 shrink-0 place-items-center rounded-[10px] bg-gradient-to-br text-white shadow-md", j.status === "running" ? "from-sky-400 to-blue-600 shadow-blue-500/30" : j.status === "failed" ? "from-rose-400 to-orange-400 shadow-rose-500/30" : j.status === "completed" ? "from-emerald-400 to-teal-500 shadow-emerald-500/30" : "from-slate-300 to-slate-400 shadow-slate-400/30")}><MapPin className="size-4" /></span>
                   <div className="min-w-0">
@@ -206,7 +211,7 @@ export default function DiscoveryPage() {
                   <span><b className="text-grad bg-gradient-to-r from-violet-600 to-fuchsia-400 text-[15px] font-semibold">{j.found}</b> found</span>
                   <span><b className="text-grad bg-gradient-to-r from-emerald-500 to-teal-400 text-[15px] font-semibold">{j.added}</b> added</span>
                 </div>
-                <div className="flex w-full flex-wrap justify-end gap-1.5 md:w-[200px]">
+                <div className="flex w-full flex-wrap justify-end gap-1.5 md:w-[200px]" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                   {["draft", "paused", "failed"].includes(j.status) && <Button size="sm" variant="dark" loading={busy === j.id + (j.status === "draft" ? "start" : "resume")} icon={<Play className="size-3.5" />} onClick={() => void act(j.id, j.status === "draft" ? "start" : "resume")}>{j.status === "draft" ? "Start" : "Resume"}</Button>}
                   {j.status === "running" && <Button size="sm" variant="secondary" loading={busy === j.id + "pause"} icon={<Pause className="size-3.5" />} onClick={() => void act(j.id, "pause")}>Pause</Button>}
                   {j.added > 0 && <Link href={`/leads?job=${j.id}`} title={`Review the ${j.added} businesses it found`} className={ICON} aria-label="Review businesses"><ListChecks className="size-4" /></Link>}
@@ -274,7 +279,11 @@ function EditJob({ job, categories, onClose, onSaved }: { job: Job; categories: 
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Job name" className="sm:col-span-2"><Input value={v.name} onChange={set("name")} /></Field>
         {full ? <>
-          <Field label="City / area"><Input value={v.city} onChange={set("city")} /></Field>
+          <Field label="City / area">
+            <div className="relative rounded-[10px] border border-line bg-white px-3 focus-within:border-blue-300">
+              <PlaceInput value={v.city} country={v.country} onChange={(city) => setV((x) => ({ ...x, city }))} onPick={(p) => setV((x) => ({ ...x, city: p.name, state: p.state || x.state }))} className="h-10 w-full bg-transparent text-[14px] outline-none" />
+            </div>
+          </Field>
           <Field label="State"><Input value={v.state} onChange={set("state")} /></Field>
           <Field label="Country"><Input value={v.country} onChange={set("country")} /></Field>
           <Field label="Keywords (optional)"><Input value={v.keywords} onChange={set("keywords")} /></Field>
@@ -306,5 +315,97 @@ function EditJob({ job, categories, onClose, onSaved }: { job: Job; categories: 
         <Button variant="dark" loading={saving} icon={<Check className="size-4" />} onClick={() => void save()}>Save</Button>
       </div>
     </Modal>
+  );
+}
+
+type Place = { name: string; kind: "city" | "area" | "district" | "state"; state: string; district: string; label: string };
+const KIND_LABEL: Record<Place["kind"], string> = { city: "City", area: "Area", district: "District", state: "State" };
+
+/**
+ * "City / area" box with suggestions as you type (from OpenStreetMap, in the chosen country).
+ * Shows whether the place exists: a green tick when picked, "not found" for names that don't exist.
+ */
+function PlaceInput({ value, country, onChange, onPick, className }: { value: string; country: string; onChange: (v: string) => void; onPick: (p: Place) => void; className?: string }) {
+  const [places, setPlaces] = useState<Place[]>([]);
+  const [state, setState] = useState<"idle" | "loading" | "list" | "none" | "picked" | "error">(value ? "picked" : "idle");
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const typed = useRef(false);
+  const box = useRef<HTMLDivElement>(null);
+  const listId = useId();
+
+  useEffect(() => {
+    if (!typed.current) return;
+    const q = value.trim();
+    if (q.length < 2) return;
+    const ctl = new AbortController();
+    const t = setTimeout(async () => {
+      try {
+        const r = await fetch(`/api/places?${new URLSearchParams({ q, country: country || "India" })}`, { signal: ctl.signal });
+        const j = (await r.json()) as { places?: Place[]; error?: string };
+        if (!r.ok) throw new Error(j.error || "busy");
+        const list = j.places || [];
+        setPlaces(list);
+        setActive(0);
+        // An exact name match counts as found even without picking it from the list.
+        setState(list.length ? (list.some((p) => p.name.toLowerCase() === q.toLowerCase()) ? "picked" : "list") : "none");
+      } catch (e) {
+        if ((e as Error).name !== "AbortError") setState("error");
+      }
+    }, 300);
+    return () => { clearTimeout(t); ctl.abort(); };
+  }, [value, country]);
+
+  useEffect(() => {
+    const down = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    window.addEventListener("mousedown", down);
+    return () => window.removeEventListener("mousedown", down);
+  }, []);
+
+  const pick = (p: Place) => { typed.current = false; onPick(p); setState("picked"); setOpen(false); };
+  const q = value.trim();
+  return (
+    <div ref={box} className="flex w-full min-w-0 items-center">
+      <input className={className} placeholder="City / area" value={value} name="vibly-place-search" autoComplete="off" spellCheck={false}
+        role="combobox" aria-expanded={open} aria-controls={listId} aria-autocomplete="list"
+        onFocus={() => setOpen(true)}
+        onChange={(e) => {
+          typed.current = true; setOpen(true); onChange(e.target.value);
+          if (e.target.value.trim().length < 2) { setPlaces([]); setState("idle"); } else setState("loading");
+        }}
+        onKeyDown={(e) => {
+          if (!open || !places.length) return;
+          if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(places.length - 1, a + 1)); }
+          else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
+          else if (e.key === "Enter" && state === "list") { e.preventDefault(); pick(places[active]); }
+          else if (e.key === "Escape") setOpen(false);
+        }} />
+      <span className="shrink-0 pr-2" aria-live="polite">
+        {state === "loading" && <Loader2 className="size-4 animate-spin text-muted" />}
+        {state === "picked" && q && <span title="Place found"><CheckCircle2 className="size-4 text-emerald-600" /></span>}
+        {state === "none" && <span title="Place not found"><AlertCircle className="size-4 text-rose-500" /></span>}
+      </span>
+      {open && q.length >= 2 && ["list", "none", "error", "picked"].includes(state) && (state !== "picked" || places.length > 0) && (
+        <div className="absolute left-0 top-[calc(100%+6px)] z-40 w-full min-w-[280px] overflow-hidden rounded-[10px] border border-line bg-white shadow-xl">
+          {state === "none" && <p className="flex items-start gap-2 px-3 py-3 text-[13px] text-rose-700"><AlertCircle className="mt-0.5 size-4 shrink-0" /><span>No city or area called <b>“{q}”</b> found in {country || "India"}. Check the spelling, or try a nearby city.</span></p>}
+          {state === "error" && <p className="px-3 py-3 text-[13px] text-muted">Couldn&apos;t check places right now. You can still type the name and press Start.</p>}
+          {(state === "list" || state === "picked") && <>
+            <p className="border-b border-line/70 px-3 py-1.5 text-[11px] font-medium uppercase tracking-wide text-muted">{places.length} place{places.length === 1 ? "" : "s"} found</p>
+            <ul id={listId} role="listbox" className="max-h-72 overflow-y-auto py-1">
+              {places.map((p, i) => (
+                <li key={p.label} role="option" aria-selected={i === active}>
+                  <button type="button" onMouseEnter={() => setActive(i)} onClick={() => pick(p)}
+                    className={cx("flex w-full items-center gap-2.5 px-3 py-2 text-left", i === active ? "bg-blue-50" : "hover:bg-slate-50")}>
+                    <MapPin className="size-4 shrink-0 text-blue-600" />
+                    <span className="min-w-0 flex-1"><span className="block truncate text-[13.5px] font-medium">{p.name}</span><span className="block truncate text-[11.5px] text-muted">{p.label}</span></span>
+                    <span className="shrink-0 rounded-[6px] bg-slate-100 px-1.5 py-0.5 text-[10.5px] text-ink/70">{KIND_LABEL[p.kind]}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>}
+        </div>
+      )}
+    </div>
   );
 }

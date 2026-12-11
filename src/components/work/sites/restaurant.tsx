@@ -27,13 +27,13 @@ function Sprig({ className = "", style }: { className?: string; style?: React.CS
 export function RestaurantSite({ site }: { site: WorkSite }) {
   const y = useScrollY();
   const menu = [
-    { n: "Saffron prawns", d: "Tiger prawns in kokum butter, curry-leaf crumb and a squeeze of lime.", p: "₹780", img: 4 },
-    { n: "Galouti on brioche", d: "Smoked lamb kebab that melts on toasted brioche, mint and onion pickle.", p: "₹690", img: 2 },
-    { n: "Lamb shank nihari", d: "Twelve-hour braise with bone marrow, ginger and warm sheermal.", p: "₹950", img: 9 },
-    { n: "Charred paneer tikka", d: "Hung-curd marinade, smoked over charcoal, beetroot and pickled shallot.", p: "₹620", img: 8 },
-    { n: "Coastal fish curry", d: "Seer fish in a tamarind and coconut gravy, red rice and fried curry leaves.", p: "₹840", img: 6 },
-    { n: "Garden thali", d: "Seasonal greens, two dals, pickles and hand-rolled phulkas.", p: "₹620", img: 15 },
-    { n: "Rose & pistachio kulfi", d: "Slow-reduced milk, Kashmiri saffron, rose petals and crushed pistachio.", p: "₹390", img: 3 },
+    { n: "Saffron prawns", d: "Tiger prawns in kokum butter, curry-leaf crumb and a squeeze of lime.", p: "Enquire", img: 4 },
+    { n: "Galouti on brioche", d: "Smoked lamb kebab that melts on toasted brioche, mint and onion pickle.", p: "Enquire", img: 2 },
+    { n: "Lamb shank nihari", d: "Twelve-hour braise with bone marrow, ginger and warm sheermal.", p: "Enquire", img: 9 },
+    { n: "Charred paneer tikka", d: "Hung-curd marinade, smoked over charcoal, beetroot and pickled shallot.", p: "Enquire", img: 8 },
+    { n: "Coastal fish curry", d: "Seer fish in a tamarind and coconut gravy, red rice and fried curry leaves.", p: "Enquire", img: 6 },
+    { n: "Garden thali", d: "Seasonal greens, two dals, pickles and hand-rolled phulkas.", p: "Enquire", img: 15 },
+    { n: "Rose & pistachio kulfi", d: "Slow-reduced milk, Kashmiri saffron, rose petals and crushed pistachio.", p: "Enquire", img: 3 },
   ];
   const [dish, setDish] = useState(0);
 

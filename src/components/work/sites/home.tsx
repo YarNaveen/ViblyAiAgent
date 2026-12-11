@@ -52,7 +52,7 @@ export function HomeSite({ site }: { site: WorkSite }) {
   const faqs = [
     ["How long does a full home take?", "Most 2–3 BHK homes are handed over in 40–50 days from design sign-off."],
     ["Can I see the design before you build?", "Yes. You get a 3D walkthrough of every room and can change finishes until you are happy."],
-    ["Do you work with my budget?", "We plan three options at different prices for every room, so you choose where to spend."],
+    ["Do you work with my budget?", "We plan three design options for every room, so you choose what fits."],
   ];
 
   return (

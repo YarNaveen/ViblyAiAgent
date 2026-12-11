@@ -37,12 +37,12 @@ export function FurnitureSite({ site }: { site: WorkSite }) {
   }, []);
 
   const products = [
-    { n: "Kora dining chair", p: 3, price: "₹12,400", h: "h-[420px]" },
-    { n: "Ember armchair", p: 5, price: "₹18,900", h: "h-[520px]" },
-    { n: "Weave lounge pair", p: 4, price: "₹32,500", h: "h-[420px]" },
-    { n: "Bentwood café chair", p: 7, price: "₹8,600", h: "h-[340px]" },
-    { n: "Ash studio chair", p: 8, price: "₹11,200", h: "h-[340px]" },
-    { n: "Tide dining table", p: 11, price: "₹46,000", h: "h-[340px]" },
+    { n: "Kora dining chair", p: 3, price: "Enquire", h: "h-[420px]" },
+    { n: "Ember armchair", p: 5, price: "Enquire", h: "h-[520px]" },
+    { n: "Weave lounge pair", p: 4, price: "Enquire", h: "h-[420px]" },
+    { n: "Bentwood café chair", p: 7, price: "Enquire", h: "h-[340px]" },
+    { n: "Ash studio chair", p: 8, price: "Enquire", h: "h-[340px]" },
+    { n: "Tide dining table", p: 11, price: "Enquire", h: "h-[340px]" },
   ];
   const steps = [
     { t: "Sketch", d: "Every piece starts on paper in our Koramangala studio, drawn around how people actually sit, eat and lounge.", p: 9 },

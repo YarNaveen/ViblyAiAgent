@@ -33,9 +33,9 @@ export function CafeSite({ site }: { site: WorkSite }) {
   const h = now ? Number(hm.slice(0, 2)) : 10;
   const open = h >= 7 && h < 22;
   const tabs = {
-    coffee: [{ n: "flat white", p: "₹220", i: 10 }, { n: "single-origin pour-over", p: "₹260", i: 13 }, { n: "cortado", p: "₹200", i: 11 }, { n: "filter kaapi, our way", p: "₹160", i: 12 }],
-    cold: [{ n: "iced latte", p: "₹240", i: 6 }, { n: "cold brew tonic", p: "₹260", i: 8 }, { n: "vanilla cold foam", p: "₹260", i: 7 }, { n: "iced mocha", p: "₹270", i: 9 }],
-    bakes: [{ n: "butter croissant", p: "₹180", i: 4 }, { n: "almond pain au choc", p: "₹220", i: 14 }, { n: "banana bread slice", p: "₹160", i: 15 }, { n: "cardamom bun", p: "₹170", i: 16 }],
+    coffee: [{ n: "flat white", p: "Enquire", i: 10 }, { n: "single-origin pour-over", p: "Enquire", i: 13 }, { n: "cortado", p: "Enquire", i: 11 }, { n: "filter kaapi, our way", p: "Enquire", i: 12 }],
+    cold: [{ n: "iced latte", p: "Enquire", i: 6 }, { n: "cold brew tonic", p: "Enquire", i: 8 }, { n: "vanilla cold foam", p: "Enquire", i: 7 }, { n: "iced mocha", p: "Enquire", i: 9 }],
+    bakes: [{ n: "butter croissant", p: "Enquire", i: 4 }, { n: "almond pain au choc", p: "Enquire", i: 14 }, { n: "banana bread slice", p: "Enquire", i: 15 }, { n: "cardamom bun", p: "Enquire", i: 16 }],
   };
   const [tab, setTab] = useState<keyof typeof tabs>("coffee");
 

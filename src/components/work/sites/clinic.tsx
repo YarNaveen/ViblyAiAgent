@@ -34,9 +34,9 @@ export function ClinicSite({ site }: { site: WorkSite }) {
     { n: "Dr. Neel Joshi", r: "Pathology & diagnostics · 9 yrs", p: 8 },
   ];
   const packs = [
-    { t: "Essential", p: "₹999", d: ["CBC, sugar, lipid profile", "Thyroid (TSH)", "Doctor consult"] },
-    { t: "Full body", p: "₹2,499", d: ["60+ tests incl. liver, kidney", "Vitamin D & B12", "ECG + doctor review", "Diet plan"], hot: true },
-    { t: "Senior care", p: "₹3,999", d: ["Full body + cardiac markers", "Bone & joint panel", "Home sample pickup", "Follow-up call"] },
+    { t: "Essential", p: "Enquire", d: ["CBC, sugar, lipid profile", "Thyroid (TSH)", "Doctor consult"] },
+    { t: "Full body", p: "Enquire", d: ["60+ tests incl. liver, kidney", "Vitamin D & B12", "ECG + doctor review", "Diet plan"], hot: true },
+    { t: "Senior care", p: "Enquire", d: ["Full body + cardiac markers", "Bone & joint panel", "Home sample pickup", "Follow-up call"] },
   ];
 
   return (

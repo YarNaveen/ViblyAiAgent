@@ -135,7 +135,7 @@ export function PortfolioSite({ site }: { site: WorkSite }) {
       <section className="px-6 pb-28 md:px-10">
         <p className="text-[13px] text-white/45">Services</p>
         <div className="mt-6 grid gap-px overflow-hidden rounded-[6px] bg-white/10 md:grid-cols-4">
-          {[["Portraits", "Studio or location, 1–2 hours, 10 retouched frames.", "from ₹6,500"], ["Fashion", "Editorials and lookbooks with styling and casting.", "from ₹45,000"], ["Brand", "Campaigns, product and team photography.", "from ₹60,000"], ["Weddings", "Candid coverage plus a short film, two shooters.", "from ₹1.8 L"]].map(([t, d, p], i) => (
+          {[["Portraits", "Studio or location, 1–2 hours, 10 retouched frames.", "Enquire"], ["Fashion", "Editorials and lookbooks with styling and casting.", "Enquire"], ["Brand", "Campaigns, product and team photography.", "Enquire"], ["Weddings", "Candid coverage plus a short film, two shooters.", "Enquire"]].map(([t, d, p], i) => (
             <Reveal key={t} delay={i * 100} className="flex min-h-[260px] flex-col bg-[#0c0c0b] p-6 transition hover:bg-[#151513]">
               <span className="text-[13px] text-white/40">0{i + 1}</span><h3 className="mt-auto text-[38px] leading-none" style={{ fontFamily: S }}>{t}</h3><p className="mt-3 text-[14px] text-white/55">{d}</p><p className="mt-4 text-[13px]" style={{ color: GOLD }}>{p}</p>
             </Reveal>

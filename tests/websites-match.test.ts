@@ -13,7 +13,7 @@ describe("sample website matching", () => {
     ["Yoga studios", "fitness"],
     ["Fashion boutiques", "fashion"],
     ["Cafes", "cafe"],
-    ["Beauty salons", "portfolio"],
+    ["Beauty salons", "fashion"],
   ])("%s → %s", (category, slug) => {
     expect(websiteFor(category).slug).toBe(slug);
   });

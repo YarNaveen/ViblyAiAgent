@@ -49,11 +49,12 @@ export async function signature(): Promise<Signature> {
   };
 }
 
-type AiParts = Personal & { subject: string; sample_headline: string; sample_tagline: string };
+type AiParts = Personal & { sample_headline: string; sample_tagline: string };
 
 /**
  * The first email, in the house format (see email-template.ts). The AI only writes the personal
- * parts for this business; the structure, links, services and signature are fixed in code.
+ * parts for this business (the short story and the closing); the structure, links, the website
+ * and video points, services and signature are fixed in code.
  */
 export async function draftOutreach(f: LeadFacts): Promise<Draft> {
   const sig = await signature();
@@ -61,34 +62,30 @@ export async function draftOutreach(f: LeadFacts): Promise<Draft> {
   const ind = industryFor(f.category);
   const name = f.name.replace(/ \(sample\)$/, "");
   const { data } = await structured<AiParts>({
-    system: `You are a creative marketing strategist and copywriter for ${env.outreachCompany}, an AI-powered creative marketing service (websites, promotional posters, short videos, campaign ideas) for local businesses in India.
-First understand the business from the facts: what industry it is, what it likely sells, who its customers are. Then write the personal parts of a first outreach email to it. The rest of the email (website examples, our services, how we work, signature) is added by the system.
+    system: `You are a friendly, witty copywriter for ${env.outreachCompany}, an AI-powered creative marketing service (websites, promotional posters, short videos, campaign ideas) for local businesses in India.
+First understand the business from the facts: what industry it is, what it likely sells, who its customers are. Then write the personal parts of a first outreach email to it. The rest of the email (website links, why websites and videos matter, our services, how it works, signature) is added by the system.
 ${RULES}
 - Write for THIS kind of business. Do not reuse café wording for a jeweller, salon, clinic or shop.
-- Never claim facts about this business that are not in the facts given (no invented dishes, products, reviews, awards, offers or problems). Describe what a business of this kind could show, in general terms.
-- For salons and beauty: only mention before-and-after photos "with client permission".
+- Never claim facts about this business that are not in the facts given (no invented dishes, products, reviews, awards, offers or problems). Describe in general terms how a customer looks for a business of this kind.
+- For salons and beauty: only mention photos of client work "with client permission". For schools: only mention children's photos "with consent".
+- Tone: friendly, warm, a little playful. Simple English. No exaggeration.
 Write:
-- subject: friendly, max 9 words, starting with one fitting emoji, mentioning ${name}. Example style: "${ind.emoji} Let's help more people discover ${name}".
-- hook: one or two sentences, a "What if someone ... discovers ${name}, ..., and decides to visit/contact — all before leaving home?" style question about how a customer could find them online. Like: "${ind.hook(name)}"
-- features: exactly 6 short lines for "Imagine your own website featuring:", each starting with one fitting emoji, specific to this industry. Like: ${JSON.stringify(ind.features)}
-- scroll: one sentence about how a short video or poster makes someone stop scrolling, ending with a short quote of what the customer thinks. Like: "${ind.scroll}"
-- closing: one warm sentence starting "Let's help more people discover ${name} —". Like: "${ind.closing(name)}"
+- story: 2 or 3 short sentences. A small, relatable story of a customer${f.area ? ` in ${f.area}` : ""} looking for a business like ${name} on their phone (what they search for, in *italics* with quotes), choosing from what they can **see**, and how they might go elsewhere if ${name} isn't online, "even if" ${name} is great at what it does. Like: "${ind.story(name, f.area)}"
+- closing: one warm sentence starting "Let's help more people discover ${name}," and ending with one fitting emoji. Like: "${ind.closing(name)}"
 - sample_headline (max 5 words) and sample_tagline (max 8 words) for a sample poster: generic and true for any business of this kind.
-No prices, offers, discounts or claims anywhere.`,
+No prices, offers, discounts, numbers or claims anywhere.`,
     messages: [{ role: "user", content: JSON.stringify(f) }],
     schema: {
-      type: "object", additionalProperties: false, required: ["subject", "hook", "features", "scroll", "closing", "sample_headline", "sample_tagline"],
-      properties: {
-        subject: { type: "string" }, hook: { type: "string" }, features: { type: "array", items: { type: "string" } },
-        scroll: { type: "string" }, closing: { type: "string" }, sample_headline: { type: "string" }, sample_tagline: { type: "string" },
-      },
+      type: "object", additionalProperties: false, required: ["story", "closing", "sample_headline", "sample_tagline"],
+      properties: { story: { type: "string" }, closing: { type: "string" }, sample_headline: { type: "string" }, sample_tagline: { type: "string" } },
     },
-    effort: "low", maxTokens: 4000, ref: "draft",
+    effort: "low", maxTokens: 2000, ref: "draft",
   });
-  const features = (data.features || []).map((x) => x.replace(/^\s*[-•*]\s*/, "").trim()).filter(Boolean);
+  const story = stripPrices(data.story || "").trim();
+  const closing = stripPrices(data.closing || "").trim();
   return {
-    subject: stripPrices(data.subject || subjectFor(f.name, f.category)),
-    body: buildEmail(f, sig, { hook: data.hook, features: features.length === 6 ? features : undefined, scroll: data.scroll, closing: data.closing }),
+    subject: subjectFor(f.name, f.category),
+    body: buildEmail(f, sig, { story: story.length > 40 ? story : undefined, closing: closing.length > 20 ? closing : undefined }),
     sample_headline: data.sample_headline, sample_tagline: data.sample_tagline, engine: "ai",
   };
 }
@@ -141,11 +138,11 @@ Replies: under 90 words, same language as their message.`,
 export async function draftFollowup(f: LeadFacts, firstSubject: string): Promise<{ subject: string; body: string }> {
   const name = f.name.replace(/ \(sample\)$/, "");
   return {
-    subject: firstSubject ? (/^re:/i.test(firstSubject) ? firstSubject : `Re: ${firstSubject}`) : `Following up: samples for ${name}`,
+    subject: firstSubject ? (/^re:/i.test(firstSubject) ? firstSubject : `Re: ${firstSubject}`) : `Following up: a website idea for ${name}`,
     body: `Hello ${name} team,
 
-Just following up on my earlier message. The sample posters, social media posts and videos I shared are still here:
-{{SAMPLE_LINK}}
+Just following up on my earlier email about a website and short videos for ${name}. In case you missed it, here are a few websites we have built:
+{{WEBSITES}}
 
 If it's not a good time, no problem at all: reply "no" and we won't write again.`,
   };

@@ -15,9 +15,9 @@ const MOODS = [
 ];
 /* Product shots on white, blended onto the colour behind them. */
 const PRODUCTS = [
-  { i: 15, n: "Cloud knit", p: "₹3,200" }, { i: 16, n: "Mint tote", p: "₹2,800" }, { i: 12, n: "Tan slingback", p: "₹3,900" },
-  { i: 23, n: "Oat cardigan", p: "₹3,600" }, { i: 14, n: "Ruby heels", p: "₹4,200" }, { i: 17, n: "Grey carryall", p: "₹3,400" },
-  { i: 13, n: "Day sneaker", p: "₹3,100" }, { i: 18, n: "Mini bag", p: "₹2,400" }, { i: 20, n: "Oxford", p: "₹4,600" },
+  { i: 15, n: "Cloud knit", p: "Enquire" }, { i: 16, n: "Mint tote", p: "Enquire" }, { i: 12, n: "Tan slingback", p: "Enquire" },
+  { i: 23, n: "Oat cardigan", p: "Enquire" }, { i: 14, n: "Ruby heels", p: "Enquire" }, { i: 17, n: "Grey carryall", p: "Enquire" },
+  { i: 13, n: "Day sneaker", p: "Enquire" }, { i: 18, n: "Mini bag", p: "Enquire" }, { i: 20, n: "Oxford", p: "Enquire" },
 ];
 
 export function FashionSite({ site }: { site: WorkSite }) {
@@ -33,9 +33,9 @@ export function FashionSite({ site }: { site: WorkSite }) {
     { n: "Occasion", i: 5, c: "#f8d3d9" }, { n: "Shoes & bags", i: 14, c: "#fbd9c4" },
   ];
   const looks = [
-    { n: "Lilac", bg: "#dcd7f5", txt: "Soft lavender tailoring, an easy silk top and a slingback to finish.", model: 8, items: [{ i: 23, n: "Relaxed blazer", p: "₹6,400" }, { i: 15, n: "Silk shell top", p: "₹2,900" }, { i: 12, n: "Tan slingback", p: "₹3,900" }] },
-    { n: "Gulab", bg: "#f8d3d9", txt: "Rose-pink co-ord in breathable cotton, with a mini bag for evenings out.", model: 3, items: [{ i: 15, n: "Pink co-ord set", p: "₹5,400" }, { i: 18, n: "Mini bag", p: "₹2,400" }, { i: 14, n: "Ruby heels", p: "₹4,200" }] },
-    { n: "Pista", bg: "#dcebc9", txt: "Mint layers for warm days: an oversized shirt, wide trousers and a tote.", model: 4, items: [{ i: 16, n: "Mint tote", p: "₹2,800" }, { i: 23, n: "Linen overshirt", p: "₹3,600" }, { i: 13, n: "Day sneaker", p: "₹3,100" }] },
+    { n: "Lilac", bg: "#dcd7f5", txt: "Soft lavender tailoring, an easy silk top and a slingback to finish.", model: 8, items: [{ i: 23, n: "Relaxed blazer", p: "Enquire" }, { i: 15, n: "Silk shell top", p: "Enquire" }, { i: 12, n: "Tan slingback", p: "Enquire" }] },
+    { n: "Gulab", bg: "#f8d3d9", txt: "Rose-pink co-ord in breathable cotton, with a mini bag for evenings out.", model: 3, items: [{ i: 15, n: "Pink co-ord set", p: "Enquire" }, { i: 18, n: "Mini bag", p: "Enquire" }, { i: 14, n: "Ruby heels", p: "Enquire" }] },
+    { n: "Pista", bg: "#dcebc9", txt: "Mint layers for warm days: an oversized shirt, wide trousers and a tote.", model: 4, items: [{ i: 16, n: "Mint tote", p: "Enquire" }, { i: 23, n: "Linen overshirt", p: "Enquire" }, { i: 13, n: "Day sneaker", p: "Enquire" }] },
   ];
   const L = looks[look];
 

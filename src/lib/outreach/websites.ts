@@ -26,9 +26,11 @@ const MATCH: [RegExp, string][] = [
   [/cafe|coffee|tea|juice|dessert|ice ?cream/i, "cafe"],
   [/clinic|doctor|hospital|dental|dentist|health|pharma|medical|physio|diagnostic|lab/i, "health-clinic"],
   [/fashion|cloth|boutique|saree|tailor|garment|footwear|shoe|apparel|textile/i, "fashion"],
+  // No salon sample site yet: the fashion site is the closest in style.
+  [/salon|beauty|spa|parlour|parlor|makeup|bridal|nail|hair/i, "fashion"],
   [/furniture|wood|sofa|mattress|carpent/i, "furniture"],
   [/interior|home|decor|paint|tile|real ?estate|architect|construction|hardware|electric/i, "home-interiors"],
-  [/photo|studio|design|freelanc|consult|salon|beauty|spa/i, "portfolio"],
+  [/photo|studio|design|freelanc|consult/i, "portfolio"],
 ];
 
 /**
@@ -49,10 +51,28 @@ export function websiteFor(category: string) {
   return SITES.find((w) => w.slug === slug) || SITES[0];
 }
 
-/** Links to the best-matching sample site first, then two others. */
+/** Vibly's own website, shown near the top of every first email. VIBLY_WEBSITE overrides it. */
+export const OUR_WEBSITE = (process.env.VIBLY_WEBSITE || "").trim() || "https://yarnaveen.github.io/Vibly/";
+
+/** For each sample site, the two others closest to it (shown as "More websites we've built"). */
+const RELATED: Record<string, [string, string]> = {
+  restaurant: ["cafe", "portfolio"],
+  cafe: ["restaurant", "portfolio"],
+  "health-clinic": ["fitness", "school"],
+  fitness: ["health-clinic", "school"],
+  school: ["fitness", "health-clinic"],
+  fashion: ["jewellery", "portfolio"],
+  jewellery: ["fashion", "home-interiors"],
+  furniture: ["home-interiors", "fashion"],
+  "home-interiors": ["furniture", "portfolio"],
+  portfolio: ["cafe", "fashion"],
+};
+
+/** Links to the best-matching sample site first, then the two most related ones. */
 export function websiteLinks(category: string, base: string, n = 3) {
   const first = websiteFor(category);
-  const rest = SITES.filter((w) => w.slug !== first.slug);
+  const related = (RELATED[first.slug] || []).map((s) => SITES.find((w) => w.slug === s)).filter((w): w is Site => Boolean(w));
+  const rest = [...related, ...SITES.filter((w) => w.slug !== first.slug && !related.includes(w))];
   return [first, ...rest].slice(0, n).map((w) => ({ name: w.name, label: w.label, url: websiteUrl(w.slug, base) }));
 }
 

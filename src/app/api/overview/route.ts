@@ -54,7 +54,7 @@ export const GET = authed(async ({ user }) => {
       { id: "contacted", label: "Contacted", value: s.contacted },
       { id: "replied", label: "Replied", value: s.replied },
       { id: "interested", label: "Interested", value: s.interested },
-      { id: "onboarded", label: "Onboarded", value: s.onboarded },
+      { id: "onboarded", label: "Details received", value: s.onboarded },
     ],
     activity: days,
     top,

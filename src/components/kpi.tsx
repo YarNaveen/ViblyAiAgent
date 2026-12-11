@@ -104,7 +104,7 @@ export function StatCard({ icon, label, value, sub, tone, pct, href, onClick, ac
           <p className="truncate text-[11.5px] text-muted">{label}</p>
           <p className={cx("text-grad bg-gradient-to-r text-[22px] font-light leading-[1.15] tabular-nums", g.text)}>{value}</p>
         </div>
-        {sub != null && <span className="shrink-0 self-end pb-0.5 text-[11px] text-muted">{sub}</span>}
+        {sub != null && <span className="hidden shrink-0 self-end pb-0.5 text-[11px] text-muted sm:block">{sub}</span>}
       </div>
       {pct != null && (
         <div className="relative mt-2 h-1 overflow-hidden rounded-full bg-white/90 ring-1 ring-line/60">

@@ -79,9 +79,9 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
           <button onClick={() => setMobile(true)} className="grid size-10 place-items-center rounded-[10px] bg-white shadow-sm" aria-label="Open menu"><Menu className="size-5" /></button>
           <span className="font-semibold">Vibly</span>
         </div>
-        {mobile && <div className="fixed inset-0 z-40 bg-slate-900/30 lg:hidden" onClick={() => setMobile(false)} />}
+        {mobile && <div className="fixed inset-0 z-[52] bg-slate-900/30 lg:hidden" onClick={() => setMobile(false)} />}
 
-        <aside className={cx("fixed inset-y-3 left-3 z-50 w-[236px] flex-col rounded-[10px] border border-white/80 bg-white/90 p-3 shadow-[0_20px_50px_-25px_rgba(15,27,45,0.35)] backdrop-blur-xl lg:flex", mobile ? "flex" : "hidden")}>
+        <aside className={cx("fixed inset-y-3 left-3 z-[55] w-[236px] flex-col rounded-[10px] border border-white/80 bg-white/90 p-3 shadow-[0_20px_50px_-25px_rgba(15,27,45,0.35)] backdrop-blur-xl lg:flex", mobile ? "flex" : "hidden")}>
           <div className="flex items-center gap-2.5 px-2 pb-3 pt-1">
             <RobotHead state="idle" size={34} antenna={false} floorShadow={false} aria-label="Vibly" />
             <div className="min-w-0 flex-1">
@@ -126,7 +126,7 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
           </div>
         </aside>
 
-        <main className="min-w-0 px-4 py-4 lg:ml-[248px] lg:px-5">{children}</main>
+        <main className="min-w-0 px-4 pb-24 pt-4 lg:ml-[248px] lg:px-5 lg:pb-6">{children}</main>
         <AssistantDock />
       </div>
     </ToastProvider>

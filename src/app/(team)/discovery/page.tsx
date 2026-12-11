@@ -124,7 +124,7 @@ export default function DiscoveryPage() {
           <Button variant="dark" loading={busy === "start"} icon={<Play className="size-4" />} onClick={() => void create(true)}>Start</Button>
         </div>
         {/* Categories: one scrolling row */}
-        <div className="no-scrollbar mt-2.5 flex items-center gap-1.5 overflow-x-auto">
+        <div className="no-scrollbar fade-x mt-2.5 flex items-center gap-1.5 overflow-x-auto">
           <span className="shrink-0 pr-1 text-[12px] text-muted">Categories{cats.length > 0 && <b className="ml-1 font-semibold text-blue-700">{cats.length}</b>}</span>
           {[...(d.data?.categories || []), ...cats.filter((c) => !d.data?.categories.includes(c))].map((c) => (
             <button key={c} type="button" onClick={() => toggleCat(c)} className={cx("flex shrink-0 items-center gap-1 rounded-[10px] border px-3 py-1 text-[12px] transition", cats.includes(c) ? "border-blue-600 bg-blue-600 text-white" : "border-line bg-white text-ink/70 hover:border-slate-300")}>

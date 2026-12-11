@@ -79,7 +79,7 @@ export function PageHeader({ title, subtitle, actions, icon }: { title: string; 
   return (
     <div className="page-in flex flex-wrap items-center gap-x-4 gap-y-3">
       {icon && <div className="grid size-10 shrink-0 place-items-center rounded-[10px] bg-[#0f1b2d] text-white shadow-md shadow-slate-900/20">{icon}</div>}
-      <div className="min-w-0 flex-1">
+      <div className="min-w-[min(100%,200px)] flex-1">
         <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.01em] text-ink">{title}</h1>
         {subtitle && <p className="truncate text-[13px] text-muted">{subtitle}</p>}
       </div>
@@ -134,8 +134,8 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-[#0b0b10]/50 p-4 backdrop-blur-sm" onMouseDown={onClose}>
-      <div className={cx("page-in max-h-[90vh] w-full overflow-y-auto rounded-[10px] bg-panel border border-line p-6 shadow-2xl scrollbar-thin", wide ? "max-w-4xl" : "max-w-lg")} onMouseDown={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-[60] grid place-items-center bg-[#0b0b10]/50 p-2 backdrop-blur-sm sm:p-4" onMouseDown={onClose}>
+      <div className={cx("page-in max-h-[92vh] w-full overflow-y-auto rounded-[10px] bg-panel border border-line p-4 shadow-2xl scrollbar-thin sm:p-6", wide ? "max-w-4xl" : "max-w-lg")} onMouseDown={(e) => e.stopPropagation()}>
         <div className="mb-4 flex items-center justify-between">
           <h2 className="font-display text-xl font-bold">{title}</h2>
           <button onClick={onClose} className="grid size-9 place-items-center rounded-[10px] text-muted hover:bg-panel-2 hover:text-ink" aria-label="Close"><X className="size-5" /></button>

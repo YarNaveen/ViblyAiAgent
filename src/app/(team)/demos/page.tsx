@@ -136,16 +136,19 @@ export default function DemosPage() {
               <div className="relative">
                 {m.kind === "video" ? <video src={`${m.url}#t=0.3`} controls preload="metadata" className="aspect-[4/5] w-full bg-black object-cover" />
                   : m.kind === "link" ? (
-                    <a href={m.url} target="_blank" rel="noopener noreferrer" className="flex aspect-[4/5] w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-emerald-50 to-sky-50 p-4 text-center">
-                      <Globe className="size-9 text-emerald-600" /><span className="break-all text-[12px] text-ink/80">{m.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</span>
-                      <span className="flex items-center gap-1 text-[11.5px] font-medium text-emerald-700">Open website<ExternalLink className="size-3" /></span>
+                    <a href={m.url} target="_blank" rel="noopener noreferrer" className="relative flex aspect-[4/5] w-full flex-col items-center justify-center gap-2 overflow-hidden bg-gradient-to-br from-emerald-50 to-sky-50 p-4 text-center">
+                      {sitePreview(m.url) ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={sitePreview(m.url)} alt={m.title} className="absolute inset-0 size-full object-cover object-top" loading="lazy" />
+                      ) : <><Globe className="size-9 text-emerald-600" /><span className="break-all text-[12px] text-ink/80">{m.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</span></>}
+                      <span className={cx("flex items-center gap-1 text-[11.5px] font-medium", sitePreview(m.url) ? "absolute inset-x-2 bottom-2 justify-center rounded-[10px] bg-white/95 py-1.5 text-emerald-700 shadow" : "text-emerald-700")}>Open website<ExternalLink className="size-3" /></span>
                     </a>
                   ) : (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={m.url} alt={m.title} className="aspect-[4/5] w-full object-cover" />
                 )}
                 <span className="absolute left-2 top-2 rounded-[10px] bg-black/55 px-2 py-0.5 text-[10.5px] font-medium uppercase text-white backdrop-blur">{RESOURCE.find((r) => r.id === m.resource)?.label || m.kind}</span>
-                <button onClick={() => void remove(m.id)} className="absolute right-2 top-2 grid size-7 place-items-center rounded-full bg-white/90 text-muted opacity-0 shadow transition hover:text-red-600 group-hover:opacity-100" aria-label="Delete"><Trash2 className="size-3.5" /></button>
+                <button onClick={() => void remove(m.id)} className="absolute right-2 top-2 grid size-7 place-items-center rounded-full bg-white/90 text-muted opacity-0 shadow transition hover:text-red-600 group-hover:opacity-100 [@media(hover:none)]:opacity-100" aria-label="Delete"><Trash2 className="size-3.5" /></button>
               </div>
               <div className="px-3 py-2.5">
                 <p className="truncate text-[13px] font-medium">{m.title}</p>
@@ -157,4 +160,10 @@ export default function DemosPage() {
       </div>
     </div>
   );
+}
+
+/** Our own sample websites have a screenshot in /sample-websites/previews: show it on the card. */
+function sitePreview(url: string) {
+  const slug = url.match(/\/sample-websites\/([a-z-]+)\/?/)?.[1];
+  return slug && slug !== "previews" ? `/sample-websites/previews/${slug}.jpg` : "";
 }

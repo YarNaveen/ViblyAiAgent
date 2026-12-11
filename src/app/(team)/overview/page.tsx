@@ -60,7 +60,7 @@ export default function OverviewPage() {
         </div>
 
         {/* Hero panel: pipeline legend | robot fan | top vendors, aligned on one row */}
-        <div className="glass page-in grid items-stretch gap-6 rounded-[10px] p-5 shadow-[0_24px_60px_-30px_rgba(30,64,175,0.45)] lg:grid-cols-[minmax(0,1fr)_400px_minmax(0,1fr)] lg:p-6">
+        <div className="glass page-in grid grid-cols-[minmax(0,1fr)] items-stretch gap-6 rounded-[10px] p-5 shadow-[0_24px_60px_-30px_rgba(30,64,175,0.45)] lg:grid-cols-[minmax(0,1fr)_400px_minmax(0,1fr)] lg:p-6">
           <div className="flex min-w-0 flex-col">
             <p className="flex items-baseline justify-between px-2 text-[13px] font-medium text-[#0f1b2d]">Pipeline stages<span className="text-[11.5px] font-normal text-[#1e3a5f]/60">{total} vendors</span></p>
             <div className="mt-3 flex flex-1 flex-col justify-between gap-1">
@@ -79,7 +79,7 @@ export default function OverviewPage() {
           </div>
 
           {/* Glass fan: equal bars, evenly spread, centred on the robot. Deeper blue = busier stage. */}
-          <div className="relative mx-auto h-[280px] w-[400px] max-w-full self-center">
+          <div className="relative mx-auto h-[280px] w-full max-w-[400px] self-center overflow-hidden sm:overflow-visible">
             {(d?.pipeline || []).map((p, i) => {
               const deep = p.value > 0 && p.value >= (sorted[1] ?? 0);
               return (
@@ -117,7 +117,7 @@ export default function OverviewPage() {
         {!d ? <p className="py-20 text-center text-muted">Loading overview…</p> : (
           <div className="grid gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(320px,1.15fr)]">
             <div className="grid min-w-0 gap-5">
-              <div className="grid gap-5 md:grid-cols-3">
+              <div className="grid gap-5 lg:grid-cols-3">
                 <KpiCard icon={<FileSearch className="size-4" />} title="Research Coverage" sub={`${d.totals.businesses} businesses in the pipeline`} href="/leads?status=new" tone="green"
                   value={fmtPct(d.kpis.research.pct)} pct={d.kpis.research.pct}
                   left={{ label: "Researched", value: d.kpis.research.done }} right={{ label: "Waiting", value: d.kpis.research.waiting }} />

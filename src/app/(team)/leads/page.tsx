@@ -47,6 +47,8 @@ const TABS: { id: string; label: string }[] = [
   { id: "opened", label: "Opened" }, { id: "unopened", label: "Not opened" },
   { id: "replied", label: "Replied" }, { id: "interested", label: "Interested" }, { id: "onboarded", label: "Details received" }, { id: "not_interested", label: "Not interested" }, { id: "unsubscribed", label: "Unsubscribed" },
 ];
+/** Stages shown in the "More…" list instead of as tabs. */
+const MORE_TABS = ["not_interested", "unsubscribed"];
 const STATUS_TONE: Record<string, "gray" | "blue" | "violet" | "amber" | "green" | "red" | "pink"> = {
   new: "gray", drafted: "violet", contacted: "blue", replied: "amber", interested: "pink", onboarded: "green", not_interested: "gray", unsubscribed: "red",
 };
@@ -221,13 +223,19 @@ function Leads() {
 
       {/* Toolbar: status tabs + search in one row */}
       <div className={cx("page-in flex flex-wrap items-center gap-2 p-1.5", SURFACE)}>
-        <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
-          {TABS.map((t) => (
+        <div className="no-scrollbar fade-x flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
+          {TABS.filter((t) => !MORE_TABS.includes(t.id)).map((t) => (
             <button key={t.id} onClick={() => { setTab(t.id); setSel(new Set()); setOpen(null); }} className={cx("flex shrink-0 items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[12.5px] transition", tab === t.id ? "bg-[#0f1b2d] text-white" : "text-ink/65 hover:bg-slate-100 hover:text-ink", t.id === "attention" && (counts.attention || 0) > 0 && tab !== t.id && "text-rose-600")}>
               {t.label}<span className={cx("text-[11px] tabular-nums", tab === t.id ? "text-white/60" : "opacity-60")}>{counts[t.id || "all"] ?? 0}</span>
             </button>
           ))}
         </div>
+        {/* Stages you rarely need: a list at the end of the tabs */}
+        <select aria-label="More stages" value={MORE_TABS.includes(tab) ? tab : ""} onChange={(e) => { if (e.target.value) { setTab(e.target.value); setSel(new Set()); setOpen(null); } }}
+          className={cx("shrink-0 cursor-pointer rounded-[10px] border-0 py-1.5 pl-3 pr-7 text-[12.5px] outline-none transition", MORE_TABS.includes(tab) ? "w-auto bg-[#0f1b2d] text-white" : "w-[86px] bg-transparent text-ink/65 hover:bg-slate-100")}>
+          <option value="" disabled>More…</option>
+          {TABS.filter((t) => MORE_TABS.includes(t.id)).map((t) => <option key={t.id} value={t.id} className="text-ink">{t.label} ({counts[t.id] ?? 0})</option>)}
+        </select>
         {job && <Link href="/leads" className="flex shrink-0 items-center gap-1 rounded-[10px] bg-blue-50 px-3 py-1.5 text-[12px] text-blue-700"><Radar className="size-3.5" />One discovery job<X className="size-3.5" /></Link>}
         <div className="flex h-9 w-full items-center gap-2 rounded-[10px] bg-slate-100/80 px-3 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-200 sm:w-60">
           <Search className="size-4 text-muted" />
@@ -275,9 +283,15 @@ function Leads() {
                         {l.research_status === "done" && <FileSearch className="size-3.5 shrink-0 text-emerald-500" />}
                       </span>
                       <span className="block truncate text-[11.5px] text-muted">{l.category} · {l.area}{l.email ? "" : " · no email"}</span>
+                      <span className="mt-1 flex flex-wrap gap-1 sm:hidden">
+                        <Badge tone={STATUS_TONE[l.status] || "gray"}>{l.status === "onboarded" ? "details in" : l.status.replace(/_/g, " ")}</Badge>
+                        {l.track && <OpenBadge t={l.track} />}
+                      </span>
                     </span>
-                    {l.track && <OpenBadge t={l.track} />}
-                    <Badge tone={STATUS_TONE[l.status] || "gray"} className="shrink-0">{l.status === "onboarded" ? "details in" : l.status.replace(/_/g, " ")}</Badge>
+                    <span className="hidden shrink-0 items-center gap-1.5 sm:flex">
+                      {l.track && <OpenBadge t={l.track} />}
+                      <Badge tone={STATUS_TONE[l.status] || "gray"} className="shrink-0">{l.status === "onboarded" ? "details in" : l.status.replace(/_/g, " ")}</Badge>
+                    </span>
                     <span className={cx("text-grad w-8 shrink-0 bg-gradient-to-r text-right text-[14px] font-semibold tabular-nums", GRADIENTS[scoreTone(l.score)].text)}>{l.score}</span>
                   </button>
                 </div>
@@ -351,22 +365,28 @@ function LeadDrawer({ id, onClose, onChanged, emailOn, inline }: { id: string; o
     window.dispatchEvent(new CustomEvent("vibly:contact", { detail: tab }));
     document.getElementById("contact-card")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
+  const stageName = (s: string) => (s === "onboarded" ? "Details received" : s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " "));
+  // This business's own stage (not a list filter): labelled so it can't be mistaken for one.
   const statusSelect = l && (
-    <Select className="h-8 rounded-[10px] text-[12.5px]" value={l.status} onChange={(e) => void run("status", () => api(`/api/leads/${id}`, { method: "PATCH", body: { status: e.target.value } }))}>
-      {Object.keys(STATUS_TONE).map((s) => <option key={s} value={s}>{s === "onboarded" ? "details received" : s.replace(/_/g, " ")}</option>)}
-    </Select>
+    <label className="block">
+      <span className="mb-1 block text-[10.5px] font-medium uppercase tracking-wider text-muted">Stage of this business</span>
+      <Select aria-label={`Stage of ${l.name}`} className="h-8 rounded-[10px] bg-white text-[12.5px] font-medium" value={l.status} disabled={busy === "status"}
+        onChange={(e) => { const v = e.target.value; void run("status", () => api(`/api/leads/${id}`, { method: "PATCH", body: { status: v } }), `${l.name} moved to “${stageName(v)}”`); }}>
+        {Object.keys(STATUS_TONE).map((s) => <option key={s} value={s}>{stageName(s)}</option>)}
+      </Select>
+    </label>
   );
   const body = !l || !d.data ? <div className="py-16 text-center text-muted">Loading…</div> : (
     <div className="space-y-4">
       <div className="relative overflow-hidden rounded-[10px] border border-line/80 bg-gradient-to-br from-sky-50/90 to-white p-4">
         <span className="pointer-events-none absolute -right-10 -top-14 size-44 rounded-full bg-sky-300/40 blur-3xl" />
-        <div className="relative flex items-start gap-3">
+        <div className="relative flex flex-wrap items-start gap-3">
           <span className={cx("grid size-11 shrink-0 place-items-center rounded-[10px] bg-gradient-to-br text-[13px] font-semibold text-white shadow-md", avatar(l.name))}>{initials(l.name)}</span>
           <div className="min-w-0 flex-1">
             {inline && <h2 className="truncate text-[18px] font-semibold leading-tight">{l.name}</h2>}
             <p className="truncate text-[12.5px] text-muted">{l.category} · {l.area}</p>
           </div>
-          <div className="w-40 shrink-0">{statusSelect}</div>
+          <div className="w-44 shrink-0 max-sm:w-full">{statusSelect}</div>
         </div>
         <div className="relative mt-3 grid grid-cols-3 gap-2">
           {([
@@ -376,7 +396,7 @@ function LeadDrawer({ id, onClose, onChanged, emailOn, inline }: { id: string; o
           ] as [string, React.ReactNode, Tone, string][]).map(([k, v, t, sub]) => (
             <div key={k} className="rounded-[10px] bg-white/85 px-3 py-2 ring-1 ring-line/70">
               <p className="text-[11px] text-muted">{k}</p>
-              <p className="flex items-baseline gap-1"><span className={cx("text-grad bg-gradient-to-r text-[20px] font-light leading-tight tabular-nums", GRADIENTS[t].text)}>{v}</span>{k === "Google rating" && l.rating != null && <Star className="size-3 fill-amber-400 text-amber-400" />}<span className="truncate text-[10.5px] text-muted">{sub}</span></p>
+              <p className="flex items-baseline gap-1"><span className={cx("text-grad bg-gradient-to-r text-[20px] font-light leading-tight tabular-nums", GRADIENTS[t].text)}>{v}</span>{k === "Google rating" && l.rating != null && <Star className="size-3 fill-amber-400 text-amber-400" />}<span className="hidden truncate text-[10.5px] text-muted sm:inline">{sub}</span></p>
             </div>
           ))}
         </div>
@@ -438,7 +458,7 @@ function LeadDrawer({ id, onClose, onChanged, emailOn, inline }: { id: string; o
     </div>
   );
   if (inline) return body;
-  return <Modal open onClose={onClose} title={l?.name || "Lead"} wide>{body}</Modal>;
+  return <Modal open onClose={onClose} title={l?.name || "Loading…"} wide>{body}</Modal>;
 }
 
 function Claim({ status }: { status: Status }) {

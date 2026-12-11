@@ -77,7 +77,7 @@ export default function InboxPage() {
   const conn = list.data?.connected;
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-4 p-4 lg:p-6">
+    <div className="space-y-4">
       <PageHeader icon={<InboxIcon className="size-5" />} title="Inbox" subtitle="Every reply from businesses, by email and WhatsApp, in one place. Read and answer here."
         actions={<Button variant="secondary" icon={<RefreshCw className="size-3.5" />} loading={checking} onClick={() => void check()}>Check for new replies</Button>} />
 

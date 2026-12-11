@@ -55,6 +55,8 @@ body {
 .scrollbar-thin { scrollbar-width: thin; scrollbar-color: rgba(30,64,175,.25) transparent; }
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+/* A row that scrolls sideways fades out at the right edge, so a cut-off item reads as "more this way". */
+.fade-x { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); padding-right: 24px; }
 
 /* Masonry used by Explore and Library */
 .masonry { column-gap: 14px; columns: 2; }
